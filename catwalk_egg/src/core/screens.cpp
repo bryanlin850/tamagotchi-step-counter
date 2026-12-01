@@ -60,7 +60,21 @@ void ScreenModel::show(Screen screen, uint32_t nowMs) {
   s_.shownMs = nowMs;
 }
 
+namespace {
+
+// The cracks a hatching egg shows (eggShell): all its still screen changes with.
+int eggCracks(int pct) { return pct >= kSecondCrackPct ? 2 : pct >= kFirstCrackPct ? 1 : 0; }
+
+}  // namespace
+
 bool ScreenModel::showIdle(const IdleView& v, uint32_t nowMs) {
+  // The hatching screen holds still (drawCatHatching): more of him drawn is nothing new to show
+  // until the egg cracks further, or the battery has something new to say (on the charger its bolt,
+  // not its level).
+  if (v.catHatching && s_.screen == Screen::Idle && s_.idle.catHatching &&
+      eggCracks(v.catPct) == eggCracks(s_.idle.catPct) && v.charging == s_.idle.charging &&
+      (v.charging || v.batteryPct == s_.idle.batteryPct))
+    return false;
   bool refresh = v.refresh && s_.screen == Screen::Idle;
   // A cat sets off trotting from his clip's first frame, then keeps step with whoever carries him.
   if (v.moving) pace(trotRateFor(v.stepMs), !(s_.screen == Screen::Idle && s_.idle.moving), nowMs);
@@ -579,19 +593,22 @@ void chargeBubble(Canvas& c, const Theme& th) {
 
 // A cat whose clips (cat_pack.h) are still being drawn: on his sunny ground, the white egg he
 // hatches from, cracking as the drawing gets on, and HATCHING; the touch bar is empty meanwhile.
-// Nothing moves but the cracks and the clock.
+// It holds still (Bryan, 1 December 2026): the ground on its first frame and no clock ticking over,
+// so the screen is drawn again only as the egg cracks further (ScreenModel::showIdle) and both
+// cores paint him.
 void drawCatHatching(Canvas& c, const ScreenState& s, const ScreenStyle& st, uint32_t t, Next& next) {
   const Theme& th = themeFor(Pet::Cat);
   const IdleView& v = s.idle;
-  // Held still on its first frame: every redraw is time the painter waits for (it shares the core).
-  c.sprite(art(Art::SceneCatIdle), 0, 0, 0);
+  Next still;  // what would move it, left unasked
+  drawScene(c, art(Art::SceneCatIdle), 0, still);
   eggShell(c, kPetFeet, 0, v.catPct < 0 ? 0 : v.catPct);
-  clockLine(c, th, s, t, next);
+  clockLine(c, th, s, t, still);
   battery(c, th, v.batteryPct, v.charging, kLowBatteryPct, 1);
   groundText(c, th, W / 2 - Canvas::measure(kSmall, 2, "HATCHING") / 2, "HATCHING", th.mint);
   c.rect(0, BAR_Y, W, H - BAR_Y, th.panel);
   c.rect(0, BAR_Y, W, 2, th.faint);
   (void)st;
+  (void)next;
 }
 
 // His mood bar (mood.h), centred under the clock.

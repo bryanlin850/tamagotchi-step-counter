@@ -9,12 +9,10 @@
 //
 //   pack(): all 20 of his clips as one pack (cat_pack.h), as the egg keeps and draws him. Drawn in
 //   the stand-in colours too, from KEEP on, and put in the bow tie picked (setBow()) as it is taken,
-//   so picking one never draws him again.
+//   so picking one never draws him again. Given a helper (setHelper()), each clip's frames are drawn
+//   on its core too, at the same time: the same pack in about half the time on the egg's two cores.
 //
 // A new request stops the one going on; cancel() stops both.
-//
-// The pack goes twice as fast with a helper (useHelper()): something else calling help() over and
-// over, on the egg its other core. While work() paints one frame, help() paints the next.
 #pragma once
 
 #include <stddef.h>
@@ -56,14 +54,15 @@ class CatStudio {
   void cancel();
   bool busy() const;  // something is being drawn, or waits to be
 
+  // Another core for the pack's frames (catpaint.h's cp_helper); set before the first pack().
+  void setHelper(const cp_helper& helper) {
+    helper_ = helper;
+    hasHelper_ = true;
+  }
+
   // The worker's side: draws the next frame of the preview, or the whole pack. False when there was
   // nothing to do. `yield` is called between frames (the egg's task lets the idle task run).
   bool work(void (*yield)() = nullptr);
-
-  // The helper's side. useHelper() once, before help() is called: from then on the pack hands every
-  // other frame to help(), which paints it. False when there was nothing to paint.
-  void useHelper() { helper_.store(true); }
-  bool help();
 
  private:
   struct Preview {
@@ -79,8 +78,6 @@ class CatStudio {
   bool previewFrame(void (*yield)());
   void runPack(void (*yield)());
   static int packProgress(void* ctx, int done, int total);
-  static int fitFrame(void* ctx, const cp_rig* rig, int clip, int frame, const cp_cat* cat, uint8_t* rgb,
-                      uint8_t* alpha);
 
   const uint8_t* rigBytes_;
   size_t rigLen_;
@@ -91,6 +88,8 @@ class CatStudio {
   uint8_t* rgb_ = nullptr;
   uint8_t* alpha_ = nullptr;
   uint8_t* lookup_ = nullptr;  // RGB565 -> palette index + 1, for the preview being drawn
+  cp_helper helper_{};
+  bool hasHelper_ = false;
 
   mutable std::mutex lock_;
   // Under lock_.
@@ -106,20 +105,6 @@ class CatStudio {
   uint8_t* packOut_ = nullptr;
   size_t packLen_ = 0;
   uint32_t job_ = 0;  // goes up with every request and cancel(): a pack being drawn for an older one stops
-
-  // The frame handed to the helper, under aheadLock_: asked for (Wanted), being painted (Busy), or
-  // painted into aheadRgb_/aheadAlpha_ (Done) and the pack's worker's to take.
-  enum class Ahead : uint8_t { Idle, Wanted, Busy, Done };
-  std::atomic<bool> helper_{false};
-  std::mutex aheadLock_;
-  Ahead ahead_ = Ahead::Idle;
-  uint32_t aheadRun_ = 0;  // the pack it is for (packRun_)
-  int aheadClip_ = 0, aheadFrame_ = 0, aheadErr_ = 0;
-  cp_cat aheadCat_{};
-  uint8_t* aheadRgb_ = nullptr;
-  uint8_t* aheadAlpha_ = nullptr;
-  size_t aheadPixels_ = 0;  // the biggest frame's
-  uint32_t packRun_ = 0;    // goes up with every pack drawn
 
   std::atomic<uint32_t> previewSerial_{0};
   std::atomic<int> packPct_{-1};

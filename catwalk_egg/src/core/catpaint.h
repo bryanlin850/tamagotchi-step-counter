@@ -119,13 +119,20 @@ typedef int (*cp_progress)(void* ctx, int done, int total);
 // the pack's "SIDE"). *out is malloc'd (free() it); 0 on success.
 int cp_pack(const cp_rig* rig, const cp_cat* cat, uint8_t** out, size_t* len, cp_progress progress, void* ctx);
 
-// cp_pack() with each frame got from `fit` instead of cp_fit(): the same frame, cp_fit()'s pixels,
-// but it may have been painted already (the egg paints the next frame on its other core meanwhile).
-// The pack's frames are asked for in order, a clip at a time.
-typedef int (*cp_fitter)(void* ctx, const cp_rig* rig, int clip, int frame, const cp_cat* cat, uint8_t* rgb,
-                         uint8_t* alpha);
-int cp_pack_fit(const cp_rig* rig, const cp_cat* cat, uint8_t** out, size_t* len, cp_progress progress, void* ctx,
-                cp_fitter fit, void* fitCtx);
+// A second core for cp_pack_on() to fit frames on beside the caller's (the egg's other core). run()
+// starts fn(arg) there and returns at once; wait() returns once fn has returned; tick(), if given,
+// is called there after each frame (the egg feeds that task's watchdog).
+typedef struct {
+  void (*run)(void* ctx, void (*fn)(void* arg), void* arg);
+  void (*wait)(void* ctx);
+  void (*tick)(void* ctx);
+  void* ctx;
+} cp_helper;
+
+// cp_pack(), each clip's frames fitted on the caller's core and the helper's at once (NULL: the
+// caller's alone). The same bytes either way. progress is only called on the caller's core.
+int cp_pack_on(const cp_rig* rig, const cp_cat* cat, uint8_t** out, size_t* len, cp_progress progress, void* ctx,
+               const cp_helper* helper);
 
 // The nearest colour the panel shows, as RGB565.
 uint16_t cp_snap565(const uint8_t* rgb);

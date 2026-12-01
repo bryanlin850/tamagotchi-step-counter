@@ -35,8 +35,6 @@ CatStudio::~CatStudio() {
   free(previews_[0].data);
   free(previews_[1].data);
   free(packOut_);
-  free(aheadRgb_);
-  free(aheadAlpha_);
 }
 
 bool CatStudio::openRig() {
@@ -48,9 +46,7 @@ bool CatStudio::openRig() {
   for (int c = 0; c < cp_clip_count(rig_); c++) {
     const char* name = nullptr;
     int w = 0, h = 0, n = 0;
-    if (!cp_clip_info(rig_, c, &name, &w, &h, &n)) continue;
-    if (w > 4 && h > 4) aheadPixels_ = std::max(aheadPixels_, static_cast<size_t>(w - 4) * static_cast<size_t>(h - 4));
-    if (name && strcmp(name, cp_pack_clips[0]) == 0) {
+    if (cp_clip_info(rig_, c, &name, &w, &h, &n) && name && strcmp(name, cp_pack_clips[0]) == 0) {
       idleClip_ = c;
       idleW_ = w - 4;  // cp_fit's canvas
       idleH_ = h - 4;
@@ -65,11 +61,6 @@ bool CatStudio::openRig() {
   alpha_ = static_cast<uint8_t*>(malloc(static_cast<size_t>(idleW_) * idleH_));
   lookup_ = static_cast<uint8_t*>(malloc(65536));
   for (Preview& p : previews_) p.data = static_cast<uint8_t*>(malloc(static_cast<size_t>(frameCap_) * idleFrames_));
-  {
-    std::lock_guard<std::mutex> g(aheadLock_);
-    aheadRgb_ = static_cast<uint8_t*>(malloc(aheadPixels_ * 3));
-    aheadAlpha_ = static_cast<uint8_t*>(malloc(aheadPixels_));
-  }
   return rgb_ && alpha_ && lookup_ && previews_[0].data && previews_[1].data;
 }
 
@@ -299,7 +290,6 @@ namespace {
 struct PackCtx {
   CatStudio* studio;
   void (*yield)();
-  uint32_t run;
 };
 }  // namespace
 
@@ -312,68 +302,6 @@ int CatStudio::packProgress(void* ctx, int done, int total) {
   return s->job_ != s->packJob_.load() || !s->packWanted_ ? 1 : 0;  // a newer request, or cancel(): stop
 }
 
-// A frame of the pack (cp_pack_fit). The one the helper was asked for is taken from it, once painted;
-// any other is painted here, and the helper, if there is one and it is free, asked for the next. So
-// the two paint a clip's frames in turns, at the same time.
-int CatStudio::fitFrame(void* ctx, const cp_rig* rig, int clip, int frame, const cp_cat* cat, uint8_t* rgb,
-                        uint8_t* alpha) {
-  PackCtx* c = static_cast<PackCtx*>(ctx);
-  CatStudio* s = c->studio;
-  int w = 0, h = 0, frames = 0;
-  const char* name = nullptr;
-  if (!cp_clip_info(rig, clip, &name, &w, &h, &frames)) return cp_fit(rig, clip, frame, cat, rgb, alpha);
-  const size_t pixels = static_cast<size_t>(w - 4) * static_cast<size_t>(h - 4);
-  bool mine = false;
-  {
-    std::lock_guard<std::mutex> g(s->aheadLock_);
-    mine = s->ahead_ != Ahead::Idle && s->aheadRun_ == c->run && s->aheadClip_ == clip && s->aheadFrame_ == frame &&
-           s->aheadCat_.far_side == cat->far_side;
-    if (!mine) {
-      if (s->ahead_ == Ahead::Wanted || s->ahead_ == Ahead::Done) s->ahead_ = Ahead::Idle;  // not wanted after all
-      if (s->ahead_ == Ahead::Idle && s->helper_.load() && frame + 1 < frames && s->aheadRgb_ && s->aheadAlpha_ &&
-          pixels <= s->aheadPixels_) {
-        s->aheadRun_ = c->run;
-        s->aheadClip_ = clip;
-        s->aheadFrame_ = frame + 1;
-        s->aheadCat_ = *cat;
-        s->ahead_ = Ahead::Wanted;
-      }
-    }
-  }
-  if (!mine) return cp_fit(rig, clip, frame, cat, rgb, alpha);
-  for (;;) {
-    {
-      std::lock_guard<std::mutex> g(s->aheadLock_);
-      if (s->ahead_ == Ahead::Done) {
-        memcpy(rgb, s->aheadRgb_, pixels * 3);
-        memcpy(alpha, s->aheadAlpha_, pixels);
-        s->ahead_ = Ahead::Idle;
-        return s->aheadErr_;
-      }
-    }
-    if (c->yield) c->yield();
-  }
-}
-
-bool CatStudio::help() {
-  int clip, frame;
-  cp_cat cat;
-  {
-    std::lock_guard<std::mutex> g(aheadLock_);
-    if (ahead_ != Ahead::Wanted) return false;
-    ahead_ = Ahead::Busy;
-    clip = aheadClip_;
-    frame = aheadFrame_;
-    cat = aheadCat_;
-  }
-  // Only this side touches the buffers while Busy, and the rig is only read.
-  const int err = cp_fit(rig_, clip, frame, &cat, aheadRgb_, aheadAlpha_);
-  std::lock_guard<std::mutex> g(aheadLock_);
-  aheadErr_ = err;
-  ahead_ = Ahead::Done;
-  return true;
-}
-
 void CatStudio::runPack(void (*yield)()) {
   cp_cat cat;
   {
@@ -382,10 +310,10 @@ void CatStudio::runPack(void (*yield)()) {
     cat = packCat_;
     packJob_.store(job_);
   }
-  PackCtx ctx{this, yield, ++packRun_};
+  PackCtx ctx{this, yield};
   uint8_t* out = nullptr;
   size_t len = 0;
-  const int err = cp_pack_fit(rig_, &cat, &out, &len, packProgress, &ctx, fitFrame, &ctx);
+  const int err = cp_pack_on(rig_, &cat, &out, &len, packProgress, &ctx, hasHelper_ ? &helper_ : nullptr);
   std::lock_guard<std::mutex> g(lock_);
   const bool current = packJob_.load() == job_ && packWanted_;
   packJob_.store(0);

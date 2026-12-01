@@ -11,6 +11,7 @@
 
 #include <limits.h>
 #include <math.h>
+#include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -2084,6 +2085,89 @@ int cp_two_sided(const cp_cat* cat) {
   return 0;
 }
 
+// One fitted frame kept as pack_clip keeps them: its panel colours in col (n to a frame), a bit in
+// there where he is, and each colour it shows marked in seen.
+static void keep_frame(size_t n, int f, const uint8_t* rgb, const uint8_t* alpha, uint16_t* col, uint8_t* there,
+                       uint8_t* seen) {
+  for (size_t k = 0; k < n; k++) {
+    const size_t at = n * (size_t)f + k;
+    if (!alpha[k]) continue;
+    const uint16_t v = cp_snap565(rgb + 3 * k);
+    col[at] = v;
+    there[at >> 3] |= (uint8_t)(1u << (at & 7));
+    seen[v >> 3] |= (uint8_t)(1u << (v & 7));
+  }
+}
+
+// The key's colour: the edge's commonest opaque colour in the first frame, as petconv's
+// border_color() reads it (never drawn). 0 on success.
+static int key_colour(int w, int h, const uint8_t* rgb, const uint8_t* alpha, uint32_t* best) {
+  uint32_t bestCount = 0;
+  int edges = 0;
+  uint32_t* edge = malloc(sizeof(uint32_t) * (size_t)(2 * w + 2 * h));
+  if (!edge) return 1;
+  for (int pass = 0; pass < 4; pass++) {
+    const int len2 = pass < 2 ? w : h;
+    for (int k = 0; k < len2; k++) {
+      const int y = pass == 0 ? 0 : pass == 1 ? h - 1 : k, x = pass < 2 ? k : (pass == 2 ? 0 : w - 1);
+      const size_t at = (size_t)y * w + x;
+      if (!alpha[at]) continue;
+      edge[edges++] = (uint32_t)rgb[3 * at] << 16 | (uint32_t)rgb[3 * at + 1] << 8 | rgb[3 * at + 2];
+    }
+  }
+  for (int k = 0; k < edges; k++) {
+    uint32_t count = 0;
+    for (int j = 0; j < edges; j++) count += edge[j] == edge[k];
+    if (count > bestCount || (count == bestCount && edge[k] < *best)) {
+      *best = edge[k];
+      bestCount = count;
+    }
+  }
+  free(edge);
+  return 0;
+}
+
+// A clip's frames shared out between the caller's core and a helper's (cp_pack_on): each fits the
+// next frame neither has taken. The helper keeps its bits and colours apart (one byte of `there` can
+// hold the end of one frame and the start of the next) and they are or'd in once it has finished.
+// The pack comes out the same whichever core fitted which frame.
+typedef struct {
+  const cp_rig* rig;
+  int clip;
+  const cp_cat* cat;
+  int frames;
+  size_t n;
+  uint16_t* col;    // every frame's, shared: each frame its own n
+  uint8_t* fitted;  // a byte a frame, shared: kept, by either core
+  uint8_t* rgb;     // the helper's own frame,
+  uint8_t* alpha;
+  uint8_t* there;   // its own bits where he is,
+  uint8_t* seen;    // and its own colours shown
+  const cp_helper* helper;
+  atomic_int next;  // the next frame to take
+  atomic_int stop;  // take no more
+  atomic_int kept;  // frames the helper has kept
+} frame_share;
+
+static int take_frame(frame_share* s) {
+  if (atomic_load(&s->stop)) return -1;
+  const int f = atomic_fetch_add(&s->next, 1);
+  return f < s->frames ? f : -1;
+}
+
+// The helper's side: frames until none are left. One it can't fit is left for the caller's core.
+static void helper_frames(void* arg) {
+  frame_share* s = arg;
+  for (int f = take_frame(s); f >= 0; f = take_frame(s)) {
+    if (cp_fit(s->rig, s->clip, f, s->cat, s->rgb, s->alpha) == 0) {
+      keep_frame(s->n, f, s->rgb, s->alpha, s->col, s->there, s->seen);
+      s->fitted[f] = 1;
+      atomic_fetch_add(&s->kept, 1);
+    }
+    if (s->helper->tick) s->helper->tick(s->helper->ctx);
+  }
+}
+
 // One clip's frames as the cat, written at the end of b as the pack lays a clip out (cat_pack.sprite
 // in art/pet). Which frames only hold the one before longer is worked out from the frames and, if
 // `same` is given, put there frame by frame; or, given `like`, taken from it: a clip's other side
@@ -2093,7 +2177,7 @@ int cp_two_sided(const cp_cat* cat) {
 // find clip); the egg has 8 MB of PSRAM in all, so this one keeps each pixel's panel colour (2 bytes)
 // and whether he is there (a bit), and works the rest out from those, byte for byte the same pack.
 static int pack_clip(const cp_rig* rig, int clip, const cp_cat* cat, buf* b, uint8_t* same, const uint8_t* like,
-                     cp_progress progress, void* ctx, int* done, int total, cp_fitter fit, void* fitCtx) {
+                     cp_progress progress, void* ctx, int* done, int total, const cp_helper* helper) {
   const clip_ref* c = &rig->clips[clip];
   const int w = c->w - 2 * MARGIN, h = c->h - 2 * MARGIN, frames = c->frame_count;
   const size_t n = (size_t)w * h;
@@ -2109,48 +2193,58 @@ static int pack_clip(const cp_rig* rig, int clip, const cp_cat* cat, buf* b, uin
   uint8_t* keptFrame = malloc((size_t)frames);  // which frames are kept, not held
   int err = !rgb || !alpha || !col || !there || !seen || !lookup || !index || !packed || !ms || !keptFrame;
   uint32_t best = 0;  // the key's colour
-  for (int f = 0; f < frames && !err; f++) {
-    err = fit ? fit(fitCtx, rig, clip, f, cat, rgb, alpha) : cp_fit(rig, clip, f, cat, rgb, alpha);
-    if (err) break;
-    for (size_t k = 0; k < n; k++) {
-      const size_t at = n * (size_t)f + k;
-      if (!alpha[k]) continue;
-      const uint16_t v = cp_snap565(rgb + 3 * k);
-      col[at] = v;
-      there[at >> 3] |= (uint8_t)(1u << (at & 7));
-      seen[v >> 3] |= (uint8_t)(1u << (v & 7));
-    }
-    if (f == 0) {
-      // The key's colour: the edge's commonest opaque colour in the first frame, as petconv's
-      // border_color() reads it (never drawn).
-      uint32_t bestCount = 0;
-      int edges = 0;
-      uint32_t* edge = malloc(sizeof(uint32_t) * (size_t)(2 * w + 2 * h));
-      if (!edge) {
-        err = 1;
-        break;
-      }
-      for (int pass = 0; pass < 4; pass++) {
-        const int len2 = pass < 2 ? w : h;
-        for (int k = 0; k < len2; k++) {
-          const int y = pass == 0 ? 0 : pass == 1 ? h - 1 : k, x = pass < 2 ? k : (pass == 2 ? 0 : w - 1);
-          const size_t at = (size_t)y * w + x;
-          if (!alpha[at]) continue;
-          edge[edges++] = (uint32_t)rgb[3 * at] << 16 | (uint32_t)rgb[3 * at + 1] << 8 | rgb[3 * at + 2];
-        }
-      }
-      for (int k = 0; k < edges; k++) {
-        uint32_t count = 0;
-        for (int j = 0; j < edges; j++) count += edge[j] == edge[k];
-        if (count > bestCount || (count == bestCount && edge[k] < best)) {
-          best = edge[k];
-          bestCount = count;
-        }
-      }
-      free(edge);
-    }
-    if (progress && progress(ctx, ++*done, total)) err = 2;
+  uint8_t* fitted = calloc(frames > 0 ? (size_t)frames : 1, 1);  // a byte a frame: kept, by either core
+  if (!fitted) err = 1;
+  const size_t bits = (n * (size_t)frames + 7) / 8;
+  frame_share share = {.rig = rig, .clip = clip, .cat = cat, .frames = frames, .n = n, .col = col, .fitted = fitted,
+                       .helper = helper};
+  atomic_init(&share.next, 1);  // frame 0 is this core's: its edge gives the key's colour
+  atomic_init(&share.stop, 0);
+  atomic_init(&share.kept, 0);
+  int helping = 0;
+  if (!err && helper && frames > 1) {
+    share.rgb = malloc(3 * n);
+    share.alpha = malloc(n);
+    share.there = calloc(bits, 1);
+    share.seen = calloc(65536 / 8, 1);
+    helping = share.rgb && share.alpha && share.there && share.seen;  // else this core fits them all
+    if (helping) helper->run(helper->ctx, helper_frames, &share);
   }
+  int mine = 0;
+  for (int f = frames > 0 ? 0 : -1; f >= 0 && !err; f = take_frame(&share)) {
+    err = cp_fit(rig, clip, f, cat, rgb, alpha);
+    if (err) break;
+    keep_frame(n, f, rgb, alpha, col, there, seen);
+    fitted[f] = 1;
+    mine++;
+    if (f == 0) err = key_colour(w, h, rgb, alpha, &best);
+    if (!err && progress && progress(ctx, *done + mine + atomic_load(&share.kept), total)) err = 2;
+  }
+  if (helping) {
+    atomic_store(&share.stop, 1);  // a stop here (cancelled, or a frame that failed) stops it too
+    helper->wait(helper->ctx);
+    for (size_t k = 0; k < bits; k++) there[k] |= share.there[k];
+    for (size_t k = 0; k < 65536 / 8; k++) seen[k] |= share.seen[k];
+  }
+  const int theirs = atomic_load(&share.kept);
+  // The helper's last frames counted in too.
+  if (helping && !err && progress && progress(ctx, *done + mine + theirs, total)) err = 2;
+  // A frame the helper couldn't fit (short of memory there) is fitted here.
+  for (int f = 0; f < frames && !err; f++) {
+    if (fitted[f]) continue;
+    err = cp_fit(rig, clip, f, cat, rgb, alpha);
+    if (err) break;
+    keep_frame(n, f, rgb, alpha, col, there, seen);
+    fitted[f] = 1;
+    mine++;
+    if (progress && progress(ctx, *done + mine + theirs, total)) err = 2;
+  }
+  *done += mine + theirs;
+  free(fitted);
+  free(share.rgb);
+  free(share.alpha);
+  free(share.there);
+  free(share.seen);
   // One palette for the clip: every colour shown, in order (petconv's unique() of the snapped
   // colours), and the backdrop's key after them.
   uint16_t palette[256];
@@ -2238,11 +2332,11 @@ static int pack_clip(const cp_rig* rig, int clip, const cp_cat* cat, buf* b, uin
 }
 
 int cp_pack(const cp_rig* rig, const cp_cat* cat, uint8_t** out, size_t* len, cp_progress progress, void* ctx) {
-  return cp_pack_fit(rig, cat, out, len, progress, ctx, NULL, NULL);
+  return cp_pack_on(rig, cat, out, len, progress, ctx, NULL);
 }
 
-int cp_pack_fit(const cp_rig* rig, const cp_cat* cat, uint8_t** out, size_t* len, cp_progress progress, void* ctx,
-                cp_fitter fit, void* fitCtx) {
+int cp_pack_on(const cp_rig* rig, const cp_cat* cat, uint8_t** out, size_t* len, cp_progress progress, void* ctx,
+               const cp_helper* helper) {
   *out = NULL;
   *len = 0;
   if (!rig) return 1;
@@ -2275,7 +2369,7 @@ int cp_pack_fit(const cp_rig* rig, const cp_cat* cat, uint8_t** out, size_t* len
       if (cp_far_side_clips[k] == i) mine = same + (size_t)k * (size_t)most;
     pad4(&b);
     set32(&b, table + 4u * (size_t)i, (uint32_t)b.len);
-    err = pack_clip(rig, idx[i], &shown, &b, mine, NULL, progress, ctx, &done, total, fit, fitCtx);
+    err = pack_clip(rig, idx[i], &shown, &b, mine, NULL, progress, ctx, &done, total, helper);
   }
   pad4(&b);
   if (sided && !err && !b.bad) {
@@ -2292,7 +2386,7 @@ int cp_pack_fit(const cp_rig* rig, const cp_cat* cat, uint8_t** out, size_t* len
     for (int k = 0; k < CP_FAR_SIDE_CLIPS && !err && !b.bad; k++) {
       set32(&b, sides + 8u * (size_t)k + 4, (uint32_t)b.len);
       err = pack_clip(rig, idx[cp_far_side_clips[k]], &far, &b, NULL, same + (size_t)k * (size_t)most, progress, ctx,
-                      &done, total, fit, fitCtx);
+                      &done, total, helper);
       pad4(&b);
     }
   }

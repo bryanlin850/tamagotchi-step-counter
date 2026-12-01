@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <algorithm>
 #include <atomic>
 #include <string>
 #include <thread>
@@ -711,47 +712,90 @@ TEST(his_clips_are_drawn_from_keep_and_take_the_bow_tie_picked) {
   cp_rig_close(rig);
 }
 
-// With a helper painting every other frame (the egg's second core), the same pack byte for byte, both
-// sides of a cat whose sides differ included.
-TEST(two_painters_draw_the_same_pack_as_one) {
-  CatStudio studio{cat_rig, cat_rig_len};
-  studio.useHelper();
-  std::atomic<bool> stop{false};
-  std::atomic<int> helped{0};
-  std::thread helper([&] {
-    while (!stop.load())
-      if (studio.help()) helped++;
-      else std::this_thread::yield();
-  });
-  Rng rng(777);
-  cp_cat sided{}, plain{};
-  bool haveSided = false, havePlain = false;
-  for (int i = 0; i < 500 && !(haveSided && havePlain); i++) {
-    cp_cat c{};
-    CHECK(recipeFor(rollCat(rng, 0), c));
-    if (cp_two_sided(&c) && !haveSided) sided = c, haveSided = true;
-    if (!cp_two_sided(&c) && !havePlain) plain = c, havePlain = true;
-  }
-  CHECK(haveSided && havePlain);
-  for (const cp_cat* cat : {&sided, &plain}) {
-    studio.pack(*cat, 0);
-    while (studio.work()) {
-    }
-    size_t len = 0;
-    uint8_t* got = studio.takePack(len);
-    CHECK(got != nullptr);
-    CatStudio alone{cat_rig, cat_rig_len};  // no helper
-    alone.pack(*cat, 0);
-    while (alone.work()) {
-    }
-    size_t refLen = 0;
-    uint8_t* ref = alone.takePack(refLen);
-    CHECK_EQ(len, refLen);
-    CHECK(got && ref && len == refLen && memcmp(got, ref, len) == 0);
-    free(got);
-    free(ref);
-  }
-  stop.store(true);
-  helper.join();
-  CHECK(helped.load() > 100);  // it did paint, about half
+
+// The pack's frames fitted on two cores at once (cp_pack_on, as the egg's second painter helps): the
+// same bytes as on one, his other side included, with progress told only on the caller's thread.
+TEST(the_pack_is_the_same_bytes_painted_on_two_cores) {
+  cp_rig* rig = cp_rig_open(cat_rig, cat_rig_len);
+  CHECK(rig != nullptr);
+  cp_cat cat;
+  cp_waymond(rig, &cat);
+  cat.has_right_eye = 1;  // odd eyes: two sides, so the clips the egg mirrors are packed twice
+  cat.right_eye[0] = {40, 90, 200};
+  cat.right_eye[1] = {90, 150, 240};
+  CHECK(cp_two_sided(&cat));
+
+  struct Told {
+    std::thread::id caller = std::this_thread::get_id();
+    std::vector<int> done;
+    int total = 0;
+    bool elsewhere = false;
+  };
+  auto tell = [](void* ctx, int done, int total) -> int {
+    Told* t = static_cast<Told*>(ctx);
+    if (std::this_thread::get_id() != t->caller) t->elsewhere = true;
+    t->done.push_back(done);
+    t->total = total;
+    return 0;
+  };
+  Told alone, both;
+  uint8_t* one = nullptr;
+  size_t oneLen = 0;
+  CHECK_EQ(cp_pack_on(rig, &cat, &one, &oneLen, tell, &alone, nullptr), 0);
+
+  struct Helper {
+    std::thread t;
+    std::atomic<int> frames{0};
+    static void run(void* ctx, void (*fn)(void*), void* arg) { static_cast<Helper*>(ctx)->t = std::thread(fn, arg); }
+    static void wait(void* ctx) { static_cast<Helper*>(ctx)->t.join(); }
+    static void tick(void* ctx) { static_cast<Helper*>(ctx)->frames++; }
+  } h;
+  const cp_helper helper{Helper::run, Helper::wait, Helper::tick, &h};
+  uint8_t* two = nullptr;
+  size_t twoLen = 0;
+  CHECK_EQ(cp_pack_on(rig, &cat, &two, &twoLen, tell, &both, &helper), 0);
+
+  CHECK_EQ(twoLen, oneLen);
+  CHECK(one && two && twoLen == oneLen && memcmp(one, two, oneLen) == 0);
+  CHECK(h.frames.load() > alone.total / 4);  // the helper fitted a fair share of them
+  CHECK(!both.elsewhere);
+  CHECK(std::is_sorted(both.done.begin(), both.done.end()));
+  CHECK_EQ(both.total, alone.total);
+  CHECK_EQ(both.done.back(), both.total);  // all of them told, the helper's last ones too
+  CHECK_EQ(alone.done.back(), alone.total);
+  free(one);
+  free(two);
+  cp_rig_close(rig);
+}
+
+// While he hatches the screen holds still (Bryan, 1 December 2026): nothing on it moves by itself,
+// and more of him drawn is drawn again only as the egg cracks further.
+TEST(the_hatching_screen_holds_still_between_cracks) {
+  ScreenModel m;
+  ScreenStyle st;
+  st.pet = Pet::Cat;
+  IdleView v;
+  v.catHatching = true;
+  v.catPct = 0;
+  v.batteryPct = 80;
+  v.localTimeS = 9 * 3600;
+  CHECK(m.showIdle(v, 1000));  // the hatching screen comes up
+  std::vector<uint16_t> px(kScreenW * kScreenH, 0);
+  Canvas c(px.data());
+  CHECK_EQ(drawScreen(c, m.state(), st, 1000), kNever);  // no ground moving, no clock ticking over
+  v.catPct = 20;
+  v.localTimeS += 120;
+  CHECK(!m.showIdle(v, 2000));  // more of him drawn: the same picture
+  v.catPct = kFirstCrackPct;
+  CHECK(m.showIdle(v, 3000));  // the first crack
+  CHECK_EQ(drawScreen(c, m.state(), st, 3000), kNever);
+  v.catPct = 60;
+  CHECK(!m.showIdle(v, 4000));
+  v.catPct = kSecondCrackPct;
+  CHECK(m.showIdle(v, 5000));  // the second
+  v.charging = true;
+  CHECK(m.showIdle(v, 6000));  // the battery's bolt is new
+  v.catHatching = false;
+  v.catPct = -1;
+  CHECK(m.showIdle(v, 7000));  // out he comes
 }
