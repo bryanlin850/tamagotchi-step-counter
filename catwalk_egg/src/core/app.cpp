@@ -1135,6 +1135,7 @@ void App::updateSetup(uint32_t nowMs, Event b, Event p, Key key) {
         setupPage_ = SetupPage::Meet;
         render(nowMs);
       } else if (key == Key::Yes) {
+        freeOldCats();
         d_.studio.pack(hatch_.cat, hatch_.bow);  // his clips are drawn from now, while the owner sets the rest up
         setupPage_ = SetupPage::Bow;
         render(nowMs);
@@ -1480,6 +1481,17 @@ void App::useCat(uint8_t* bytes, size_t len, const CatPack* pack) {
 void App::dropCat() {
   d_.storage.removeCatPack();
   if (catSlot_ >= 0) useCat(nullptr, 0, nullptr);
+}
+
+// The cat before (RESET EGG drops him from the screens, but his slot keeps his clips until the next
+// swap, 1-2 MB): let go once a new cat starts being drawn, long after the screens last drew him.
+// Two cores drawing the new one need the room (1.0.4 ran out with him still there).
+void App::freeOldCats() {
+  if (catSlot_ >= 0) return;  // one is drawn: the slots stay as they are
+  for (CatArt& c : cat_) {
+    free(c.bytes);
+    c = CatArt();
+  }
 }
 
 }  // namespace luna

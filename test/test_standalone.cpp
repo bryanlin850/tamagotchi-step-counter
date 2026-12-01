@@ -750,7 +750,7 @@ TEST(the_pack_is_the_same_bytes_painted_on_two_cores) {
     static void wait(void* ctx) { static_cast<Helper*>(ctx)->t.join(); }
     static void tick(void* ctx) { static_cast<Helper*>(ctx)->frames++; }
   } h;
-  const cp_helper helper{Helper::run, Helper::wait, Helper::tick, &h};
+  const cp_helper helper{Helper::run, Helper::wait, Helper::tick, nullptr, &h};
   uint8_t* two = nullptr;
   size_t twoLen = 0;
   CHECK_EQ(cp_pack_on(rig, &cat, &two, &twoLen, tell, &both, &helper), 0);
@@ -798,4 +798,47 @@ TEST(the_hatching_screen_holds_still_between_cracks) {
   v.catHatching = false;
   v.catPct = -1;
   CHECK(m.showIdle(v, 7000));  // out he comes
+}
+
+// With no room beside the caller's frames (the egg's PSRAM short), the helper is held back and asks
+// again: the caller's core fits what it doesn't, and the pack is the same bytes.
+TEST(a_helper_held_back_for_room_leaves_the_pack_the_same) {
+  cp_rig* rig = cp_rig_open(cat_rig, cat_rig_len);
+  CHECK(rig != nullptr);
+  cp_cat cat;
+  cp_waymond(rig, &cat);
+  uint8_t* one = nullptr;
+  size_t oneLen = 0;
+  CHECK_EQ(cp_pack(rig, &cat, &one, &oneLen, nullptr, nullptr), 0);
+  struct Helper {
+    std::thread t;
+    std::atomic<int> frames{0}, asked{0};
+    std::atomic<size_t> bytes{0};
+    int every = 0;  // room once in this many asks; 0: never
+    static void run(void* ctx, void (*fn)(void*), void* arg) { static_cast<Helper*>(ctx)->t = std::thread(fn, arg); }
+    static void wait(void* ctx) { static_cast<Helper*>(ctx)->t.join(); }
+    static void tick(void* ctx) { static_cast<Helper*>(ctx)->frames++; }
+    static int room(void* ctx, size_t bytes) {
+      Helper* h = static_cast<Helper*>(ctx);
+      h->bytes = bytes;
+      const int n = ++h->asked;
+      std::this_thread::yield();
+      return h->every && n % h->every == 0;
+    }
+  };
+  for (int every : {0, 3}) {
+    Helper h;
+    h.every = every;
+    const cp_helper helper{Helper::run, Helper::wait, Helper::tick, Helper::room, &h};
+    uint8_t* two = nullptr;
+    size_t twoLen = 0;
+    CHECK_EQ(cp_pack_on(rig, &cat, &two, &twoLen, nullptr, nullptr, &helper), 0);
+    CHECK(two && twoLen == oneLen && memcmp(one, two, oneLen) == 0);
+    CHECK(h.asked.load() > 0);
+    if (!every) CHECK_EQ(h.frames.load(), 0);  // never let go: none of them its
+    CHECK(h.bytes.load() >= 2u * 100 * 100 * CP_FIT_BYTES);  // its frame and the caller's, at their largest
+    free(two);
+  }
+  free(one);
+  cp_rig_close(rig);
 }

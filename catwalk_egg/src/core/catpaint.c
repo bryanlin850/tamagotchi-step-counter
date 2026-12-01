@@ -2143,6 +2143,7 @@ typedef struct {
   uint8_t* alpha;
   uint8_t* there;   // its own bits where he is,
   uint8_t* seen;    // and its own colours shown
+  size_t both;      // the most its frame and the caller's could take at once
   const cp_helper* helper;
   atomic_int next;  // the next frame to take
   atomic_int stop;  // take no more
@@ -2155,16 +2156,21 @@ static int take_frame(frame_share* s) {
   return f < s->frames ? f : -1;
 }
 
-// The helper's side: frames until none are left. One it can't fit is left for the caller's core.
+// The helper's side: frames until none are left, each only once there is room for it beside the
+// caller's. One it can't fit is left for the caller's core.
 static void helper_frames(void* arg) {
   frame_share* s = arg;
-  for (int f = take_frame(s); f >= 0; f = take_frame(s)) {
+  const cp_helper* h = s->helper;
+  while (!atomic_load(&s->stop) && atomic_load(&s->next) < s->frames) {
+    if (h->room && !h->room(h->ctx, s->both)) continue;
+    const int f = take_frame(s);
+    if (f < 0) break;
     if (cp_fit(s->rig, s->clip, f, s->cat, s->rgb, s->alpha) == 0) {
       keep_frame(s->n, f, s->rgb, s->alpha, s->col, s->there, s->seen);
       s->fitted[f] = 1;
       atomic_fetch_add(&s->kept, 1);
     }
-    if (s->helper->tick) s->helper->tick(s->helper->ctx);
+    if (h->tick) h->tick(h->ctx);
   }
 }
 
@@ -2197,7 +2203,7 @@ static int pack_clip(const cp_rig* rig, int clip, const cp_cat* cat, buf* b, uin
   if (!fitted) err = 1;
   const size_t bits = (n * (size_t)frames + 7) / 8;
   frame_share share = {.rig = rig, .clip = clip, .cat = cat, .frames = frames, .n = n, .col = col, .fitted = fitted,
-                       .helper = helper};
+                       .both = 2 * (size_t)c->w * (size_t)c->h * CP_FIT_BYTES, .helper = helper};
   atomic_init(&share.next, 1);  // frame 0 is this core's: its edge gives the key's colour
   atomic_init(&share.stop, 0);
   atomic_init(&share.kept, 0);

@@ -242,6 +242,7 @@ class App {
   void loadCat(uint32_t nowMs);
   void useCat(uint8_t* bytes, size_t len, const CatPack* pack);
   void dropCat();
+  void freeOldCats();  // with none drawn, both slots let go: room for a new cat's drawing
   bool keepPack(uint32_t nowMs);  // the studio's pack, checked, saved and drawn; false when none or bad
 
   // Rings.

@@ -121,13 +121,21 @@ int cp_pack(const cp_rig* rig, const cp_cat* cat, uint8_t** out, size_t* len, cp
 
 // A second core for cp_pack_on() to fit frames on beside the caller's (the egg's other core). run()
 // starts fn(arg) there and returns at once; wait() returns once fn has returned; tick(), if given,
-// is called there after each frame (the egg feeds that task's watchdog).
+// is called there after each frame (the egg feeds that task's watchdog). room(), if given, is asked
+// there before each frame with the most the two cores' frames could take at once (CP_FIT_BYTES a
+// pixel of the clip's canvas each): nonzero if there is that much memory to spare now. Zero holds
+// the helper back, and it asks again while frames are left, so room() should wait a moment first.
 typedef struct {
   void (*run)(void* ctx, void (*fn)(void* arg), void* arg);
   void (*wait)(void* ctx);
   void (*tick)(void* ctx);
+  int (*room)(void* ctx, size_t bytes);
   void* ctx;
 } cp_helper;
+
+// The most fitting one frame takes for a while, a pixel of its clip's canvas (cp_paint()'s working
+// arrays, markings and all): up to 82 over 120 rolled cats on a computer, rounded up.
+#define CP_FIT_BYTES 88
 
 // cp_pack(), each clip's frames fitted on the caller's core and the helper's at once (NULL: the
 // caller's alone). The same bytes either way. progress is only called on the caller's core.
