@@ -1,5 +1,7 @@
 #include "cat_studio.h"
 
+#include <algorithm>
+
 #include <stdlib.h>
 #include <string.h>
 
@@ -96,7 +98,9 @@ LunaSprite CatStudio::previewSprite() const {
   std::lock_guard<std::mutex> g(lock_);
   const Preview& p = previews_[shown_];
   LunaSprite s{};
-  const int n = p.frames.load();
+  // He stands still on his first frame until the whole idle clip is painted, then plays it: a clip
+  // looping over the frames drawn so far jumps back to its start every few frames.
+  const int n = previewWanted_ ? std::min(1, p.frames.load()) : p.frames.load();
   if (n <= 0 || !p.data) return s;
   s.width = s.stored_w = static_cast<uint16_t>(idleW_);
   s.height = s.stored_h = static_cast<uint16_t>(idleH_);

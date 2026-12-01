@@ -189,8 +189,11 @@ TEST(shaking_the_egg_brings_a_random_cat_to_meet) {
   CHECK(std::find(e.board.beeps.begin(), e.board.beeps.end(), Beep::Hatched) != e.board.beeps.end());
   CHECK_EQ(static_cast<int>(e.ui.setup.cat.frame_count), 0);  // not drawn yet: the cracked egg shows
   e.ui.shot("02-meet-drawing");
+  for (int i = 0; i < 3; i++) e.studio.work();  // three frames drawn of his idle clip
+  e.tick(App::kSetupRefreshMs);
+  CHECK_EQ(static_cast<int>(e.ui.setup.cat.frame_count), 1);  // he stands still until it is all drawn
   e.paint();
-  CHECK(e.ui.setup.cat.frame_count > 0);
+  CHECK(e.ui.setup.cat.frame_count > 1);  // then plays it
   CHECK(e.studio.previewDone());
   e.ui.shot("03-meet");
 }
@@ -476,6 +479,34 @@ TEST(switched_off_while_choosing_it_comes_back_to_the_same_cat) {
   CHECK(memcmp(&chosen, &s.hatch.cat, sizeof(chosen)) == 0);
   e.paint();
   CHECK(e.ui.setup.cat.frame_count > 0);
+}
+
+TEST(switched_off_while_hatching_he_comes_back_and_hatches) {
+  fake::Storage s;
+  cp_cat kept{};
+  {
+    Egg e(s);
+    e.shake();
+    e.paint();
+    e.tap(kRightX, kBarY);
+    e.tap(kRightX, kBarY);
+    e.tap(220, kBarY);
+    for (int i = 0; i < 5; i++) e.tap(kRightX, kBarY);
+    CHECK(e.mode() == Mode::Hatching);
+    kept = s.hatch.cat;
+    CHECK(s.hatch.stage == HatchSave::Hatched);  // his from here
+    e.studio.work();  // a little of him drawn, then the egg restarts
+  }
+  Egg e(s);
+  e.tick(App::kRefreshMs);
+  CHECK(e.mode() == Mode::Idle);  // not MEET and another cat
+  CHECK(e.app.hatched());
+  CHECK(memcmp(&kept, &s.hatch.cat, sizeof(kept)) == 0);
+  CHECK(e.ui.idle.catHatching);
+  e.paint();
+  e.tick(App::kRefreshMs);
+  CHECK(!e.ui.idle.catHatching);
+  CHECK_EQ(s.catPackSaves, 1);
 }
 
 TEST(switched_on_again_he_is_drawn_from_flash) {

@@ -1317,7 +1317,12 @@ void App::saveClock() {
   pollDay(nowMs_);  // steps counted with no clock now have a day
 }
 
+// He is the egg's from here: saved as hatched, so a switch-off or restart before his clips are drawn
+// brings him back (HATCHING on his home screen until they are) rather than MEET and another cat.
 void App::startHatching(uint32_t nowMs) {
+  hatch_.stage = HatchSave::Hatched;
+  hatch_.hatchedAt = d_.clock.valid() ? d_.clock.nowUtc() : 0;
+  saveHatch();
   hatchStartMs_ = nowMs;
   hatchCracked_[0] = hatchCracked_[1] = false;
   if (d_.studio.packPct() < 0 && !d_.studio.busy()) d_.studio.pack(hatch_.cat);  // in case it was lost
@@ -1357,9 +1362,6 @@ void App::updateHatching(uint32_t nowMs) {
 
 // Out he comes: his chime, his home screen, and his day starts counting.
 void App::hatchDone(uint32_t nowMs) {
-  hatch_.stage = HatchSave::Hatched;
-  hatch_.hatchedAt = d_.clock.valid() ? d_.clock.nowUtc() : 0;
-  saveHatch();
   startCounting(nowMs);
   beep(Beep::Hatched);
   setMode(Mode::Idle, nowMs);

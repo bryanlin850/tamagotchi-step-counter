@@ -21,6 +21,7 @@ void studioMain(void* arg) {
 }  // namespace
 
 bool startStudioTask(luna::CatStudio& studio) {
-  // Core 0: Arduino's loop() runs on core 1.
-  return xTaskCreatePinnedToCore(studioMain, "studio", kStackBytes, &studio, 1, nullptr, 0) == pdPASS;
+  // Core 0, where Arduino's loop() isn't. At the idle task's priority, below the screen task's, so the
+  // screens never wait for the painting: it gets the time the screen and the rest leave over.
+  return xTaskCreatePinnedToCore(studioMain, "studio", kStackBytes, &studio, tskIDLE_PRIORITY, nullptr, 0) == pdPASS;
 }
