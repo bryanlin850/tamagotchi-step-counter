@@ -1,9 +1,9 @@
 # CatWalk egg firmware
 
 A step-counting cat that lives in an egg on your keychain or bag. Shake the egg and it hatches a cat
-of its own, picked at random from about 16 million looks. He counts your steps all day towards a
-daily goal, gets hungry and happy with how much you walk, finds treasures along the way, and wants
-feeding, his litter box cleaned and games of FETCH and PLAY.
+of its own, picked at random from about 16 million looks. It counts your steps all day towards a
+daily goal, gets hungry and happy with how much you walk and finds treasures along the way. You can 
+also play with the cat and set up optional reminders for feeding it and cleaning the litter box.
 
 This firmware works on its own. There is no app, no account, no Wi-Fi and no Bluetooth: the egg
 draws its cat itself and keeps everything on the board.
@@ -14,6 +14,7 @@ draws its cat itself and keeps everything on the board.
   240 x 280 touch screen, the motion sensor that counts steps, a clock chip, a buzzer, 16 MB of
   flash and 8 MB of PSRAM.
 - A 3.7 V LiPo battery with the board's MX1.25 plug (1000 mAh lasts days).
+- An RTC battery for keeping the board's clock on without using the main battery.
 - A USB-C cable that carries data, for flashing.
 
 Older board revisions use other pins for the power latch, the buzzer and the clock; see
@@ -22,12 +23,12 @@ Older board revisions use other pins for the power latch, the buzzer and the clo
 ## Using the egg
 
 - **Hatching:** shake the egg with the screen lit for about four seconds. Meet your cat: REROLL
-  brings a whole new cat (three times), KEEP keeps him. Then pick his bow tie, your daily goal
+  brings a whole new cat (three times), KEEP keeps it. Then pick its bow tie, your daily goal
   (5,000 to 30,000 steps), food and litter reminders (off unless you turn them on), your height (for
-  the distance walked), and today's date and time. The egg cracks open and he comes out.
-- **Home:** his mood bar, the time and battery, and your steps for the day. Tap him to pet him.
+  the distance walked), and today's date and time. The egg cracks open and it comes out.
+- **Home:** the mood bar, the time and battery, and your steps for the day. Tap to pet it.
   MENU has STATS, TREASURES, REMINDERS, DAILY GOAL, TIME, HEIGHT, UNITS and SOUND. CARE has FEED
-  (shake the egg to fill his bowl), CLEAN LITTER, FETCH and PLAY. INFO shows the battery, his age
+  (shake the egg to fill the bowl), CLEAN LITTER, FETCH and PLAY. INFO shows the battery, age
   and the firmware, and RESET EGG starts over with a new egg (your steps stay).
 - **Buttons:** BOOT opens MENU. PWR lights the screen; hold it 5 seconds to switch the egg off, and
   press it to switch on.
@@ -123,10 +124,10 @@ line of text, the steps, and what it found at start-up.
 
 ## How the cat is made
 
-Every cat is the same rig, Waymond's 20 animations with each pixel labelled by part (fur, stripes,
+Every cat is the same rig, 20 animations with each pixel labelled by part (fur, stripes,
 eyes, ears, nose, bow tie and so on). Hatching rolls a look from the menu (coat, pattern, colours,
-eyes, body, tail) and the painter (`src/core/catpaint.c`) draws the rig in it. MEET shows his idle
-animation as soon as its first frame is drawn; once you pick his bow tie, all 20 animations are
+eyes, body, tail) and the painter (`src/core/catpaint.c`) draws the rig in it. MEET shows its idle
+animation as soon as its first frame is drawn; once you pick the bow tie, all 20 animations are
 painted in the background while you set the egg up, kept in flash, and drawn from there ever after.
 
 ## License
