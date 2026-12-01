@@ -7,7 +7,9 @@
 //   frame is in (MEET YOUR CAT and the bow tie page). His bow tie is drawn in four stand-in colours
 //   and shown in the one picked (setBow()), so a new pick shows at once without drawing him again.
 //
-//   pack(): all 20 of his clips as one pack (cat_pack.h), as the egg keeps and draws him.
+//   pack(): all 20 of his clips as one pack (cat_pack.h), as the egg keeps and draws him. Drawn in
+//   the stand-in colours too, from KEEP on, and put in the bow tie picked (setBow()) as it is taken,
+//   so picking one never draws him again.
 //
 // A new request stops the one going on; cancel() stops both.
 #pragma once
@@ -34,14 +36,14 @@ class CatStudio {
 
   // The app's side.
   void preview(const cp_cat& cat, int bow);
-  void setBow(int bow);  // the preview's bow tie, at once
+  void setBow(int bow);  // the preview's bow tie, at once, and the pack's when it is taken
   // The preview as far as it has got: a sprite with the frames drawn so far (frame_count 0 before
   // the first), and a number that changes with every new frame or a new preview.
   LunaSprite previewSprite() const;
   uint32_t previewSerial() const { return previewSerial_.load(); }
   bool previewDone() const;
 
-  void pack(const cp_cat& cat);
+  void pack(const cp_cat& cat, int bow);
   // -1: no pack being drawn or waiting; else how far it has got, 0 to 100.
   int packPct() const { return packPct_.load(); }
   // A finished pack, malloc'd, for the caller to keep (and free()); nullptr until there is one.
@@ -88,6 +90,7 @@ class CatStudio {
   int previewNext_ = 0;    // its next frame to draw
   cp_cat previewCat_{};
   int bow_ = 0;
+  static void recolourBow(uint8_t* pack, size_t len, int bow);
   bool packWanted_ = false;
   cp_cat packCat_{};
   uint8_t* packOut_ = nullptr;

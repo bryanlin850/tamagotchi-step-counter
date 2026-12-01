@@ -12,6 +12,7 @@
 
 #include "../catwalk_egg/src/art/cat_rig_data.h"
 #include "../catwalk_egg/src/core/app.h"
+#include "../catwalk_egg/src/core/cat_pack.h"
 #include "../catwalk_egg/src/core/cat_roller.h"
 #include "../catwalk_egg/src/core/cat_studio.h"
 #include "../catwalk_egg/src/core/civil_time.h"
@@ -651,4 +652,59 @@ TEST(the_cats_look_is_saved_as_the_app_names_it) {
   e.tap(kRightX, kBarY);  // RESET
   CHECK(s.hatch.stage == HatchSave::Egg);
   CHECK(s.look.empty());  // RESET EGG: gone with him
+}
+
+// His clips are drawn from KEEP on, in stand-in colours for his bow tie, and put in the one picked as
+// the pack is taken: the same pixels as drawing him in it.
+TEST(his_clips_are_drawn_from_keep_and_take_the_bow_tie_picked) {
+  fake::Storage s;
+  Egg e(s);
+  e.shake();
+  e.paint();
+  e.tap(kRightX, kBarY);  // KEEP
+  e.tap(kRightX, kBarY);  // ARE YOU SURE? KEEP
+  CHECK(e.ui.setup.page == SetupPage::Bow);
+  CHECK(e.studio.packPct() >= 0);  // under way already
+  CHECK(e.ui.setup.cat.frame_count > 1);  // his preview still plays on the bow tie page
+  while (e.studio.work()) {
+  }
+  CHECK_EQ(e.studio.packPct(), 100);  // all drawn before a bow tie is picked
+  const int bow = s.hatch.bow == 5 ? 6 : 5;
+  const int cellW = kBowAreaW / kBowCols, cellH = (kScreenH - kBarTop) / kBowRows;
+  e.tap(bow % kBowCols * cellW + cellW / 2, kBarTop + bow / kBowCols * cellH + cellH / 2);
+  CHECK_EQ(static_cast<int>(s.hatch.bow), bow);
+  e.tap(220, kBarY);
+  for (int i = 0; i < 5; i++) e.tap(kRightX, kBarY);
+  for (int i = 0; i < 60 && e.mode() == Mode::Hatching; i++) e.tick(100);
+  CHECK(e.app.hatched());
+  CHECK_EQ(s.catPackSaves, 1);  // never drawn again for the bow tie
+
+  // The same pixels as his clips drawn in that bow tie from the start.
+  cp_rig* rig = cp_rig_open(cat_rig, cat_rig_len);
+  uint8_t* ref = nullptr;
+  size_t refLen = 0;
+  CHECK_EQ(cp_pack(rig, &s.hatch.cat, &ref, &refLen, nullptr, nullptr), 0);
+  std::vector<uint8_t> kept(s.catPack.begin(), s.catPack.end());
+  CatPack a, b;
+  CHECK(readCatPack(kept.data(), kept.size(), a));
+  CHECK(readCatPack(ref, refLen, b));
+  int differ = 0, frames = 0;
+  for (int k = 0; k < kCatPackClips; k++) {
+    const LunaSprite& x = a.clips[k];
+    const LunaSprite& y = b.clips[k];
+    CHECK_EQ(x.frame_count, y.frame_count);
+    std::vector<uint16_t> px(static_cast<size_t>(x.width) * x.height), py(px.size());
+    for (int f = 0; f < x.frame_count && f < y.frame_count; f++) {
+      std::fill(px.begin(), px.end(), 0xdead);
+      std::fill(py.begin(), py.end(), 0xdead);
+      luna_sprite_draw(&x, static_cast<uint16_t>(f), px.data(), x.width);
+      luna_sprite_draw(&y, static_cast<uint16_t>(f), py.data(), y.width);
+      differ += px != py;
+      frames++;
+    }
+  }
+  CHECK_EQ(differ, 0);
+  CHECK(frames > 200);
+  free(ref);
+  cp_rig_close(rig);
 }

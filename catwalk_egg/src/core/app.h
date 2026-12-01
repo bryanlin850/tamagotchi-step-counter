@@ -382,6 +382,7 @@ class App {
   uint8_t month_ = 1, day_ = 1, hour_ = 12, minute_ = 0;
   uint32_t hatchStartMs_ = 0;
   bool hatchCracked_[2] = {};       // HATCHING's two cracks have chimed
+  int shownHatchPct_ = -1;          // how far cracked HATCHING was last drawn
   // His pack, in two slots used in turn: the one drawn now, and the one before it, kept until the
   // next swap in case the screen task is still drawing from it (a slot is never written while the
   // screens may be told to draw it). The drawn one's slot (-1: none).

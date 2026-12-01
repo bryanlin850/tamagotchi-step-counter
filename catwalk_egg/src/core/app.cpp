@@ -1135,6 +1135,7 @@ void App::updateSetup(uint32_t nowMs, Event b, Event p, Key key) {
         setupPage_ = SetupPage::Meet;
         render(nowMs);
       } else if (key == Key::Yes) {
+        d_.studio.pack(hatch_.cat, hatch_.bow);  // his clips are drawn from now, while the owner sets the rest up
         setupPage_ = SetupPage::Bow;
         render(nowMs);
       }
@@ -1151,7 +1152,7 @@ void App::updateSetup(uint32_t nowMs, Event b, Event p, Key key) {
           render(nowMs);
         }
       } else if (key == Key::Next) {
-        d_.studio.pack(hatch_.cat);  // his clips are drawn while the owner sets the rest up
+        if (d_.studio.packPct() < 0 && !d_.studio.busy()) d_.studio.pack(hatch_.cat, hatch_.bow);
         menuHatching_ = true;
         setMode(Mode::Goal, nowMs);
       }
@@ -1329,7 +1330,8 @@ void App::startHatching(uint32_t nowMs) {
   saveHatch();
   hatchStartMs_ = nowMs;
   hatchCracked_[0] = hatchCracked_[1] = false;
-  if (d_.studio.packPct() < 0 && !d_.studio.busy()) d_.studio.pack(hatch_.cat);  // in case it was lost
+  shownHatchPct_ = -1;
+  if (d_.studio.packPct() < 0 && !d_.studio.busy()) d_.studio.pack(hatch_.cat, hatch_.bow);  // in case it was lost
   lastInputMs_ = nowMs;
   setMode(Mode::Hatching, nowMs);
 }
@@ -1353,15 +1355,19 @@ void App::updateHatching(uint32_t nowMs) {
     beep(Beep::SecondCrack);
   }
   if (d_.studio.packFailed()) {  // never for a sound recipe: drawn again from the start
-    d_.studio.pack(hatch_.cat);
+    d_.studio.pack(hatch_.cat, hatch_.bow);
     return;
   }
   if (d_.studio.packPct() == 100 && nowMs - hatchStartMs_ >= kHatchMinMs) {
     if (keepPack(nowMs)) hatchDone(nowMs);
-    else d_.studio.pack(hatch_.cat);
+    else d_.studio.pack(hatch_.cat, hatch_.bow);
     return;
   }
-  if (nowMs - lastRenderMs_ >= kSetupRefreshMs) render(nowMs);
+  // Drawn again as the egg cracks further, not on a timer: each redraw is time the painter waits.
+  if (pct != shownHatchPct_) {
+    shownHatchPct_ = pct;
+    render(nowMs);
+  }
 }
 
 // Out he comes: his chime, his home screen, and his day starts counting.
@@ -1429,7 +1435,7 @@ void App::loadCat(uint32_t nowMs) {
     return;
   }
   free(bytes);
-  d_.studio.pack(hatch_.cat);
+  d_.studio.pack(hatch_.cat, hatch_.bow);
   repainting_ = true;
 }
 

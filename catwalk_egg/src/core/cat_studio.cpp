@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "cat_pack.h"
 #include "cat_roller.h"
 
 namespace luna {
@@ -100,7 +101,9 @@ LunaSprite CatStudio::previewSprite() const {
   LunaSprite s{};
   // He stands still on his first frame until the whole idle clip is painted, then plays it: a clip
   // looping over the frames drawn so far jumps back to its start every few frames.
-  const int n = previewWanted_ ? std::min(1, p.frames.load()) : p.frames.load();
+  // (Stopped part way, as KEEP's pack stops it, he stays still too.)
+  const int drawn = p.frames.load();
+  const int n = drawn < idleFrames_ ? std::min(1, drawn) : drawn;
   if (n <= 0 || !p.data) return s;
   s.width = s.stored_w = static_cast<uint16_t>(idleW_);
   s.height = s.stored_h = static_cast<uint16_t>(idleH_);
@@ -121,11 +124,13 @@ bool CatStudio::previewDone() const {
   return !previewWanted_ && previews_[shown_].frames.load() > 0;
 }
 
-void CatStudio::pack(const cp_cat& cat) {
+void CatStudio::pack(const cp_cat& cat, int bow) {
   std::lock_guard<std::mutex> g(lock_);
   job_++;
   previewWanted_ = false;  // what is drawn of the preview stays shown
   packCat_ = cat;
+  memcpy(packCat_.bow, kStandIn, sizeof(kStandIn));
+  bow_ = bow;
   packWanted_ = true;
   packFailed_.store(false);
   packPct_.store(0);
@@ -140,10 +145,35 @@ uint8_t* CatStudio::takePack(size_t& len) {
   if (!packOut_) return nullptr;
   uint8_t* out = packOut_;
   len = packLen_;
+  recolourBow(out, len, bow_);
   packOut_ = nullptr;
   packLen_ = 0;
   packPct_.store(-1);
   return out;
+}
+
+// The stand-in colours in every clip's palette, as the bow tie's: the same pixels as drawing him in
+// it, as each of his colours is one palette entry.
+void CatStudio::recolourBow(uint8_t* bytes, size_t len, int bow) {
+  CatPack pack;
+  if (!readCatPack(bytes, len, pack)) return;
+  cp_rgb tones[4];
+  bowTones(bow, tones);
+  uint16_t from[4], to[4];
+  for (int i = 0; i < 4; i++) {
+    from[i] = standIn565(i);
+    to[i] = cp_snap565(&tones[i].r);
+  }
+  for (int k = 0; k < kCatPackClips; k++) {
+    for (int side = 0; side < 2; side++) {
+      if (side && !pack.hasFarSide[k]) continue;
+      const LunaSprite& s = side ? pack.farSide[k] : pack.clips[k];
+      uint16_t* palette = const_cast<uint16_t*>(s.palette);  // into `bytes`, ours to change
+      for (int p = 0; p < s.color_count; p++)
+        for (int i = 0; i < 4; i++)
+          if (palette[p] == from[i]) palette[p] = to[i];
+    }
+  }
 }
 
 void CatStudio::cancel() {
