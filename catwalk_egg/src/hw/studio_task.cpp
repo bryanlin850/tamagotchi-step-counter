@@ -32,6 +32,8 @@ bool startStudioTask(luna::CatStudio& studio) {
   // animates, so the watchdog stops waiting on it (it bit, 1.0.0) and watches the painter instead:
   // a frame that hangs still restarts the egg.
   const esp_task_wdt_config_t wdt = {CONFIG_ESP_TASK_WDT_TIMEOUT_S * 1000u, 0, true};  // no idle task watched
-  esp_task_wdt_reconfigure(&wdt);
-  return xTaskCreatePinnedToCore(studioMain, "studio", kStackBytes, &studio, 1, nullptr, 0) == pdPASS;
+  // If the idle task can't be let off, the painter takes only what the idle task leaves: slow, but
+  // never a restart.
+  const UBaseType_t priority = esp_task_wdt_reconfigure(&wdt) == ESP_OK ? 1 : tskIDLE_PRIORITY;
+  return xTaskCreatePinnedToCore(studioMain, "studio", kStackBytes, &studio, priority, nullptr, 0) == pdPASS;
 }
