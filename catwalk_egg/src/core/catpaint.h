@@ -119,6 +119,14 @@ typedef int (*cp_progress)(void* ctx, int done, int total);
 // the pack's "SIDE"). *out is malloc'd (free() it); 0 on success.
 int cp_pack(const cp_rig* rig, const cp_cat* cat, uint8_t** out, size_t* len, cp_progress progress, void* ctx);
 
+// cp_pack() with each frame got from `fit` instead of cp_fit(): the same frame, cp_fit()'s pixels,
+// but it may have been painted already (the egg paints the next frame on its other core meanwhile).
+// The pack's frames are asked for in order, a clip at a time.
+typedef int (*cp_fitter)(void* ctx, const cp_rig* rig, int clip, int frame, const cp_cat* cat, uint8_t* rgb,
+                         uint8_t* alpha);
+int cp_pack_fit(const cp_rig* rig, const cp_cat* cat, uint8_t** out, size_t* len, cp_progress progress, void* ctx,
+                cp_fitter fit, void* fitCtx);
+
 // The nearest colour the panel shows, as RGB565.
 uint16_t cp_snap565(const uint8_t* rgb);
 

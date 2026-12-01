@@ -579,10 +579,12 @@ void chargeBubble(Canvas& c, const Theme& th) {
 
 // A cat whose clips (cat_pack.h) are still being drawn: on his sunny ground, the white egg he
 // hatches from, cracking as the drawing gets on, and HATCHING; the touch bar is empty meanwhile.
+// Nothing moves but the cracks and the clock.
 void drawCatHatching(Canvas& c, const ScreenState& s, const ScreenStyle& st, uint32_t t, Next& next) {
   const Theme& th = themeFor(Pet::Cat);
   const IdleView& v = s.idle;
-  drawScene(c, art(Art::SceneCatIdle), t, next);
+  // Held still on its first frame: every redraw is time the painter waits for (it shares the core).
+  c.sprite(art(Art::SceneCatIdle), 0, 0, 0);
   eggShell(c, kPetFeet, 0, v.catPct < 0 ? 0 : v.catPct);
   clockLine(c, th, s, t, next);
   battery(c, th, v.batteryPct, v.charging, kLowBatteryPct, 1);

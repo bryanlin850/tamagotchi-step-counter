@@ -24,6 +24,14 @@ void studioMain(void* arg) {
   }
 }
 
+// The painter's helper (CatStudio::help()), on core 1 under Arduino's loop(): it paints every other
+// frame of a pack, in the time loop() rests between its turns, so a cat hatches in half the time.
+void helperMain(void* arg) {
+  luna::CatStudio& studio = *static_cast<luna::CatStudio*>(arg);
+  for (;;)
+    if (!studio.help()) vTaskDelay(pdMS_TO_TICKS(kIdlePollMs));
+}
+
 }  // namespace
 
 bool startStudioTask(luna::CatStudio& studio) {
@@ -35,5 +43,9 @@ bool startStudioTask(luna::CatStudio& studio) {
   // If the idle task can't be let off, the painter takes only what the idle task leaves: slow, but
   // never a restart.
   const UBaseType_t priority = esp_task_wdt_reconfigure(&wdt) == ESP_OK ? 1 : tskIDLE_PRIORITY;
-  return xTaskCreatePinnedToCore(studioMain, "studio", kStackBytes, &studio, priority, nullptr, 0) == pdPASS;
+  if (xTaskCreatePinnedToCore(studioMain, "studio", kStackBytes, &studio, priority, nullptr, 0) != pdPASS) return false;
+  // At the idle task's priority, so loop() always comes first; without it the studio paints alone.
+  if (xTaskCreatePinnedToCore(helperMain, "studio2", kStackBytes, &studio, tskIDLE_PRIORITY, nullptr, 1) == pdPASS)
+    studio.useHelper();
+  return true;
 }

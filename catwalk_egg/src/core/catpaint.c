@@ -2093,7 +2093,7 @@ int cp_two_sided(const cp_cat* cat) {
 // find clip); the egg has 8 MB of PSRAM in all, so this one keeps each pixel's panel colour (2 bytes)
 // and whether he is there (a bit), and works the rest out from those, byte for byte the same pack.
 static int pack_clip(const cp_rig* rig, int clip, const cp_cat* cat, buf* b, uint8_t* same, const uint8_t* like,
-                     cp_progress progress, void* ctx, int* done, int total) {
+                     cp_progress progress, void* ctx, int* done, int total, cp_fitter fit, void* fitCtx) {
   const clip_ref* c = &rig->clips[clip];
   const int w = c->w - 2 * MARGIN, h = c->h - 2 * MARGIN, frames = c->frame_count;
   const size_t n = (size_t)w * h;
@@ -2110,7 +2110,7 @@ static int pack_clip(const cp_rig* rig, int clip, const cp_cat* cat, buf* b, uin
   int err = !rgb || !alpha || !col || !there || !seen || !lookup || !index || !packed || !ms || !keptFrame;
   uint32_t best = 0;  // the key's colour
   for (int f = 0; f < frames && !err; f++) {
-    err = cp_fit(rig, clip, f, cat, rgb, alpha);
+    err = fit ? fit(fitCtx, rig, clip, f, cat, rgb, alpha) : cp_fit(rig, clip, f, cat, rgb, alpha);
     if (err) break;
     for (size_t k = 0; k < n; k++) {
       const size_t at = n * (size_t)f + k;
@@ -2238,6 +2238,11 @@ static int pack_clip(const cp_rig* rig, int clip, const cp_cat* cat, buf* b, uin
 }
 
 int cp_pack(const cp_rig* rig, const cp_cat* cat, uint8_t** out, size_t* len, cp_progress progress, void* ctx) {
+  return cp_pack_fit(rig, cat, out, len, progress, ctx, NULL, NULL);
+}
+
+int cp_pack_fit(const cp_rig* rig, const cp_cat* cat, uint8_t** out, size_t* len, cp_progress progress, void* ctx,
+                cp_fitter fit, void* fitCtx) {
   *out = NULL;
   *len = 0;
   if (!rig) return 1;
@@ -2270,7 +2275,7 @@ int cp_pack(const cp_rig* rig, const cp_cat* cat, uint8_t** out, size_t* len, cp
       if (cp_far_side_clips[k] == i) mine = same + (size_t)k * (size_t)most;
     pad4(&b);
     set32(&b, table + 4u * (size_t)i, (uint32_t)b.len);
-    err = pack_clip(rig, idx[i], &shown, &b, mine, NULL, progress, ctx, &done, total);
+    err = pack_clip(rig, idx[i], &shown, &b, mine, NULL, progress, ctx, &done, total, fit, fitCtx);
   }
   pad4(&b);
   if (sided && !err && !b.bad) {
@@ -2287,7 +2292,7 @@ int cp_pack(const cp_rig* rig, const cp_cat* cat, uint8_t** out, size_t* len, cp
     for (int k = 0; k < CP_FAR_SIDE_CLIPS && !err && !b.bad; k++) {
       set32(&b, sides + 8u * (size_t)k + 4, (uint32_t)b.len);
       err = pack_clip(rig, idx[cp_far_side_clips[k]], &far, &b, NULL, same + (size_t)k * (size_t)most, progress, ctx,
-                      &done, total);
+                      &done, total, fit, fitCtx);
       pad4(&b);
     }
   }

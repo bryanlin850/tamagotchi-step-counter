@@ -7,7 +7,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <atomic>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "../catwalk_egg/src/art/cat_rig_data.h"
@@ -707,4 +709,49 @@ TEST(his_clips_are_drawn_from_keep_and_take_the_bow_tie_picked) {
   CHECK(frames > 200);
   free(ref);
   cp_rig_close(rig);
+}
+
+// With a helper painting every other frame (the egg's second core), the same pack byte for byte, both
+// sides of a cat whose sides differ included.
+TEST(two_painters_draw_the_same_pack_as_one) {
+  CatStudio studio{cat_rig, cat_rig_len};
+  studio.useHelper();
+  std::atomic<bool> stop{false};
+  std::atomic<int> helped{0};
+  std::thread helper([&] {
+    while (!stop.load())
+      if (studio.help()) helped++;
+      else std::this_thread::yield();
+  });
+  Rng rng(777);
+  cp_cat sided{}, plain{};
+  bool haveSided = false, havePlain = false;
+  for (int i = 0; i < 500 && !(haveSided && havePlain); i++) {
+    cp_cat c{};
+    CHECK(recipeFor(rollCat(rng, 0), c));
+    if (cp_two_sided(&c) && !haveSided) sided = c, haveSided = true;
+    if (!cp_two_sided(&c) && !havePlain) plain = c, havePlain = true;
+  }
+  CHECK(haveSided && havePlain);
+  for (const cp_cat* cat : {&sided, &plain}) {
+    studio.pack(*cat, 0);
+    while (studio.work()) {
+    }
+    size_t len = 0;
+    uint8_t* got = studio.takePack(len);
+    CHECK(got != nullptr);
+    CatStudio alone{cat_rig, cat_rig_len};  // no helper
+    alone.pack(*cat, 0);
+    while (alone.work()) {
+    }
+    size_t refLen = 0;
+    uint8_t* ref = alone.takePack(refLen);
+    CHECK_EQ(len, refLen);
+    CHECK(got && ref && len == refLen && memcmp(got, ref, len) == 0);
+    free(got);
+    free(ref);
+  }
+  stop.store(true);
+  helper.join();
+  CHECK(helped.load() > 100);  // it did paint, about half
 }
