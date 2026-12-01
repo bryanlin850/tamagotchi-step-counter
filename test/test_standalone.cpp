@@ -1,0 +1,555 @@
+// The standalone egg end to end: shaken until it hatches, his look chosen (rerolls and the bow tie),
+// the owner's settings, the hatching, then a day with him; RESET EGG, and switching on again partway.
+// The painter runs here too, so the cat on these screens is one it drew.
+//
+// Set LUNA_SCREENS_DIR to also write each screen the walk-through stops on there as a .ppm.
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <string>
+#include <vector>
+
+#include "../catwalk_egg/src/art/cat_rig_data.h"
+#include "../catwalk_egg/src/core/app.h"
+#include "../catwalk_egg/src/core/cat_roller.h"
+#include "../catwalk_egg/src/core/cat_studio.h"
+#include "../catwalk_egg/src/core/civil_time.h"
+#include "../catwalk_egg/src/core/screens.h"
+#include "check.h"
+#include "fakes.h"
+
+using namespace luna;
+
+namespace {
+
+// The fake Ui, and the real screens' model beside it, so a test can look at the picture too.
+class ShotUi : public fake::Ui {
+ public:
+  explicit ShotUi(fake::FakeTime& t) : t_(t) {}
+  void showIdle(const IdleView& v) override {
+    fake::Ui::showIdle(v);
+    model.showIdle(v, t_.ms);
+  }
+  void showStats(const StatsView& v) override {
+    fake::Ui::showStats(v);
+    model.showStats(v, t_.ms);
+  }
+  void showInfo(const InfoView& v) override {
+    fake::Ui::showInfo(v);
+    model.showInfo(v, t_.ms);
+  }
+  void showSetup(const SetupView& v) override {
+    fake::Ui::showSetup(v);
+    model.showSetup(v, t_.ms);
+  }
+  void showMenu(const MenuView& v) override {
+    fake::Ui::showMenu(v);
+    model.showMenu(v, t_.ms);
+  }
+  void showCare(const CareView& v) override {
+    fake::Ui::showCare(v);
+    model.showCare(v, t_.ms);
+  }
+  void showSwitchingOff() override {
+    fake::Ui::showSwitchingOff();
+    model.showSwitchingOff(t_.ms);
+  }
+  void showOffHold(uint32_t heldMs) override {
+    fake::Ui::showOffHold(heldMs);
+    model.showOffHold(heldMs, t_.ms);
+  }
+  void setStyle(const ScreenStyle& st) override {
+    fake::Ui::setStyle(st);
+    shotStyle = st;
+  }
+  void keyPressed(Key k) override {
+    fake::Ui::keyPressed(k);
+    model.keyPressed(k, t_.ms);
+  }
+
+  // The screen as it is now: its pixels, and written to LUNA_SCREENS_DIR as <name>.ppm.
+  std::vector<uint16_t> shot(const char* name, uint32_t laterMs = 400) {
+    std::vector<uint16_t> px(kScreenW * kScreenH, 0);
+    Canvas c(px.data());
+    drawScreen(c, model.state(), shotStyle, t_.ms + laterMs);  // past the key's flash
+    const char* dir = getenv("LUNA_SCREENS_DIR");
+    if (!dir || !name) return px;
+    std::string path = std::string(dir) + "/" + name + ".ppm";
+    FILE* out = fopen(path.c_str(), "wb");
+    if (!out) return px;
+    fprintf(out, "P6\n%d %d\n255\n", kScreenW, kScreenH);
+    for (uint16_t p : px) {
+      int r = p >> 11 & 31, g = p >> 5 & 63, b = p & 31;
+      unsigned char rgb[3] = {static_cast<unsigned char>(r << 3 | r >> 2), static_cast<unsigned char>(g << 2 | g >> 4),
+                              static_cast<unsigned char>(b << 3 | b >> 2)};
+      fwrite(rgb, 1, 3, out);
+    }
+    fclose(out);
+    return px;
+  }
+
+  ScreenModel model;
+  ScreenStyle shotStyle;
+
+ private:
+  fake::FakeTime& t_;
+};
+
+constexpr uint32_t kBuildTime = 1793000000;  // 2026-10-26
+
+// One egg, with the board's parts faked and the painter real. `storage` can come from an egg before,
+// as one switched off and on again.
+struct Egg {
+  fake::FakeTime t;
+  fake::Clock clock{t};
+  fake::Steps steps;
+  fake::Storage& storage;
+  fake::Board board;
+  ShotUi ui{t};
+  CatStudio studio{cat_rig, cat_rig_len};
+  App app{AppDeps{clock, steps, storage, board, ui, studio}, Identity{"1.0.0", kBuildTime}};
+
+  explicit Egg(fake::Storage& s, bool clockSet = true) : storage(s) {
+    clock.isValid = clockSet;
+    app.begin(t.ms, false);
+  }
+
+  void tick(uint32_t ms = 20, Inputs in = {false, false, {}}) {
+    t.advance(ms);
+    app.update(t.ms, in);
+  }
+  void tap(int x, int y) {
+    Inputs in{false, false, {}};
+    in.touch.down = true;
+    in.touch.x = static_cast<int16_t>(x);
+    in.touch.y = static_cast<int16_t>(y);
+    tick(20, in);
+    tick(100);
+  }
+  // The painter's task, run until it has nothing left to draw, then the app's loop to show it.
+  void paint() {
+    while (studio.work()) {
+    }
+    tick(App::kSetupRefreshMs);
+  }
+  // Shaken as hard as FEED wants: the egg hatches into MEET YOUR CAT.
+  void shake() {
+    tick();
+    steps.shakeCount = App::kHatchJolts;
+    tick(App::kShakePollMs);
+  }
+  Mode mode() const { return app.mode(); }
+};
+
+// The keys' places on the touch bar (ui.h).
+constexpr int kLeftX = 60, kRightX = 180, kBarY = 240;
+
+// From a new egg to his first day: every page of hatching, with the owner's picks.
+void hatch(Egg& e, int bow = 7) {
+  e.shake();
+  e.paint();
+  e.tap(kRightX, kBarY);  // KEEP
+  e.tap(kRightX, kBarY);  // ARE YOU SURE? KEEP
+  const int cellW = kBowAreaW / kBowCols, cellH = (kScreenH - kBarTop) / kBowRows;
+  e.tap(bow % kBowCols * cellW + cellW / 2, kBarTop + bow / kBowCols * cellH + cellH / 2);
+  e.tap(220, kBarY);      // NEXT: DAILY GOAL
+  e.tap(kRightX, kBarY);  // NEXT: REMINDERS
+  e.tap(kRightX, kBarY);  // NEXT: HEIGHT
+  e.tap(kRightX, kBarY);  // NEXT: DATE
+  e.tap(kRightX, kBarY);  // NEXT: TIME
+  e.tap(kRightX, kBarY);  // NEXT: HATCHING
+  e.paint();
+  for (int i = 0; i < 60 && e.mode() == Mode::Hatching; i++) e.tick(100);
+}
+
+}  // namespace
+
+TEST(a_new_egg_waits_to_be_shaken_and_switches_off_when_left) {
+  fake::Storage s;
+  Egg e(s);
+  e.tick();
+  CHECK(e.mode() == Mode::Idle);
+  CHECK(e.ui.idle.unhatched);
+  CHECK(e.ui.style.pet == Pet::Unset);
+  CHECK(!e.app.counting());
+  e.ui.shot("01-egg");
+  for (int i = 0; i < 160; i++) e.tick(1000);  // dark after 30 s, off 2 min after that
+  CHECK(e.board.poweredOff);
+}
+
+TEST(shaking_the_egg_brings_a_random_cat_to_meet) {
+  fake::Storage s;
+  Egg e(s);
+  e.shake();
+  CHECK(e.mode() == Mode::Setup);
+  CHECK(e.ui.setup.page == SetupPage::Meet);
+  CHECK_EQ(e.ui.setup.rerollsLeft, kRerolls);
+  CHECK(s.hatch.stage == HatchSave::Choosing);
+  CHECK(std::find(e.board.beeps.begin(), e.board.beeps.end(), Beep::Hatched) != e.board.beeps.end());
+  CHECK_EQ(static_cast<int>(e.ui.setup.cat.frame_count), 0);  // not drawn yet: the cracked egg shows
+  e.ui.shot("02-meet-drawing");
+  e.paint();
+  CHECK(e.ui.setup.cat.frame_count > 0);
+  CHECK(e.studio.previewDone());
+  e.ui.shot("03-meet");
+}
+
+TEST(a_reroll_asks_first_and_brings_a_different_cat) {
+  fake::Storage s;
+  Egg e(s);
+  e.shake();
+  e.paint();
+  const cp_cat first = s.hatch.cat;
+  e.tap(kLeftX, kBarY);  // REROLL
+  CHECK(e.ui.setup.page == SetupPage::AskReroll);
+  e.ui.shot("04-ask-reroll");
+  e.tap(kLeftX, kBarY);  // BACK: nothing changes
+  CHECK(e.ui.setup.page == SetupPage::Meet);
+  CHECK_EQ(e.ui.setup.rerollsLeft, kRerolls);
+  CHECK(memcmp(&first, &s.hatch.cat, sizeof(first)) == 0);
+  e.tap(kLeftX, kBarY);
+  e.tap(kRightX, kBarY);  // YES
+  CHECK(e.ui.setup.page == SetupPage::Meet);
+  CHECK_EQ(e.ui.setup.rerollsLeft, kRerolls - 1);
+  CHECK_EQ(static_cast<int>(s.hatch.rerollsLeft), kRerolls - 1);
+  CHECK(memcmp(&first, &s.hatch.cat, sizeof(first)) != 0);
+  e.paint();
+  CHECK(e.ui.setup.cat.frame_count > 0);
+}
+
+TEST(the_rerolls_run_out) {
+  fake::Storage s;
+  Egg e(s);
+  e.shake();
+  for (int i = 0; i < kRerolls; i++) {
+    e.tap(kLeftX, kBarY);
+    e.tap(kRightX, kBarY);
+  }
+  CHECK_EQ(e.ui.setup.rerollsLeft, 0);
+  e.paint();
+  e.ui.shot("05-meet-no-rerolls");
+  e.board.beeps.clear();
+  e.tap(kLeftX, kBarY);  // REROLL with none left: no question, an error beep
+  CHECK(e.ui.setup.page == SetupPage::Meet);
+  CHECK(!e.board.beeps.empty() && e.board.beeps.back() == Beep::Error);
+}
+
+TEST(keeping_him_asks_first_then_the_bow_tie_shows_at_once) {
+  fake::Storage s;
+  Egg e(s);
+  e.shake();
+  e.paint();
+  e.tap(kRightX, kBarY);  // KEEP
+  CHECK(e.ui.setup.page == SetupPage::AskKeep);
+  e.ui.shot("06-ask-keep");
+  e.tap(kRightX, kBarY);  // YES
+  CHECK(e.ui.setup.page == SetupPage::Bow);
+  e.ui.shot("07-bow");
+  const uint32_t serial = e.studio.previewSerial();
+  const int cellW = kBowAreaW / kBowCols, cellH = (kScreenH - kBarTop) / kBowRows;
+  const int pick = s.hatch.bow == 2 ? 3 : 2;
+  e.tap(pick * cellW + cellW / 2, kBarTop + cellH / 2);
+  CHECK_EQ(static_cast<int>(s.hatch.bow), pick);
+  CHECK_EQ(e.ui.setup.bow, pick);
+  CHECK(e.studio.previewSerial() != serial);  // recoloured, not drawn again
+  CHECK(e.studio.previewDone());
+  e.tick(App::kSetupRefreshMs);
+  e.ui.shot("08-bow-picked");
+}
+
+TEST(the_owners_settings_come_after_the_bow_tie) {
+  fake::Storage s;
+  Egg e(s);
+  e.shake();
+  e.paint();
+  e.tap(kRightX, kBarY);
+  e.tap(kRightX, kBarY);
+  e.tap(220, kBarY);  // NEXT
+  CHECK(e.mode() == Mode::Goal);
+  CHECK(e.ui.menu.hatching);
+  CHECK_EQ(e.ui.menu.stepGoal, 10000u);
+  e.ui.shot("09-goal");
+  e.tap(40, 170);  // -
+  CHECK_EQ(e.ui.menu.stepGoal, 9000u);
+  for (int i = 0; i < 10; i++) e.tap(40, 170);
+  CHECK_EQ(e.ui.menu.stepGoal, 5000u);  // no lower
+  for (int i = 0; i < 30; i++) e.tap(200, 170);
+  CHECK_EQ(e.ui.menu.stepGoal, 30000u);  // no higher
+  for (int i = 0; i < 18; i++) e.tap(40, 170);
+  CHECK_EQ(e.ui.menu.stepGoal, 12000u);
+  e.tap(kRightX, kBarY);  // NEXT
+  CHECK(e.mode() == Mode::Reminders);
+  CHECK(!e.ui.menu.on[static_cast<int>(Remind::Food)]);  // off until switched on
+  CHECK(!e.ui.menu.on[static_cast<int>(Remind::Litter)]);
+  e.ui.shot("10-reminders");
+  e.tap(120, 20);  // the REMINDERS title is no key
+  CHECK(e.mode() == Mode::Reminders);
+  e.tap(120, 160);  // the litter box card
+  CHECK(e.mode() == Mode::Reminder);
+  CHECK(e.ui.menu.group == Remind::Litter);
+  e.tap(kLeftX, kBarY);  // BACK
+  CHECK(e.mode() == Mode::Reminders);
+  e.tap(kRightX, kBarY);  // NEXT
+  CHECK(e.mode() == Mode::Setup);
+  CHECK(e.ui.setup.page == SetupPage::Height);
+  CHECK(!e.ui.setup.metric);
+  CHECK_EQ(static_cast<int>(e.ui.setup.feet), 5);
+  CHECK_EQ(static_cast<int>(e.ui.setup.inches), 5);
+  e.ui.shot("11-height-ft");
+  e.tap(180, 60);  // + inches
+  CHECK_EQ(static_cast<int>(e.ui.setup.inches), 6);
+  e.tap(60, 170);  // - feet
+  CHECK_EQ(static_cast<int>(e.ui.setup.feet), 4);
+  e.tap(60, 60);  // + feet
+  e.tap(120, 15);  // CM
+  CHECK(e.ui.setup.metric);
+  CHECK_EQ(static_cast<int>(e.ui.setup.heightCm), 168);  // 5 ft 6 in
+  e.ui.shot("12-height-cm");
+  e.tap(60, 170);  // -10
+  e.tap(180, 60);  // +1
+  CHECK_EQ(static_cast<int>(e.ui.setup.heightCm), 159);
+  e.tap(kRightX, kBarY);  // NEXT
+  CHECK_EQ(static_cast<int>(s.config.heightCm), 159);
+  CHECK(s.config.heightMetric);
+  CHECK(fabsf(s.config.strideM - 0.658f) < 0.001f);
+  CHECK_EQ(s.config.stepGoal, 12000u);
+  CHECK(e.ui.setup.page == SetupPage::Date);
+  CHECK_EQ(static_cast<int>(e.ui.setup.year), 2026);
+  CHECK_EQ(static_cast<int>(e.ui.setup.month), 10);
+  CHECK_EQ(static_cast<int>(e.ui.setup.day), 26);
+  e.ui.shot("13-date");
+  e.tap(40, 60);  // + month
+  e.tap(120, 170);  // - day
+  e.tap(kRightX, kBarY);
+  CHECK(e.ui.setup.page == SetupPage::Time);
+  e.ui.shot("14-time");
+  e.tap(200, 60);  // AM / PM
+  e.tap(kRightX, kBarY);  // NEXT: hatching
+  CHECK(e.mode() == Mode::Hatching);
+  CHECK_EQ(e.clock.sets, 1);
+  const CivilTime c = civilFromEpoch(e.clock.nowUtc());
+  CHECK_EQ(c.month, 11u);
+  CHECK_EQ(c.day, 25u);
+  CHECK_EQ(c.hour, 19u);  // 07:33 turned to PM
+  CHECK_EQ(c.minute, 33u);
+}
+
+TEST(hatching_cracks_the_egg_as_he_is_drawn_then_his_day_starts) {
+  fake::Storage s;
+  Egg e(s);
+  e.shake();
+  e.paint();
+  e.tap(kRightX, kBarY);
+  e.tap(kRightX, kBarY);
+  e.tap(220, kBarY);
+  for (int i = 0; i < 5; i++) e.tap(kRightX, kBarY);
+  CHECK(e.mode() == Mode::Hatching);
+  e.tick(100);
+  CHECK(e.ui.idle.catHatching);
+  CHECK_EQ(e.ui.idle.catPct, 0);  // nothing drawn yet
+  e.ui.shot("15-hatching-start");
+  e.board.beeps.clear();
+  e.paint();  // all of him
+  e.tick(2000);
+  CHECK(e.mode() == Mode::Hatching);  // never quicker than kHatchMinMs
+  CHECK(e.ui.idle.catPct >= kFirstCrackPct);
+  e.ui.shot("16-hatching-cracked");
+  for (int i = 0; i < 30 && e.mode() == Mode::Hatching; i++) e.tick(100);
+  CHECK(e.mode() == Mode::Idle);
+  CHECK(e.app.hatched());
+  CHECK(e.app.counting());
+  CHECK(e.steps.allDay);
+  CHECK(s.hatch.stage == HatchSave::Hatched);
+  CHECK(s.hatch.hatchedAt > e.clock.nowUtc() - 60 && s.hatch.hatchedAt <= e.clock.nowUtc());
+  CHECK_EQ(s.catPackSaves, 1);
+  CHECK(e.ui.style.pet == Pet::Cat);
+  CHECK(!e.ui.idle.catHatching);
+  const std::vector<Beep>& b = e.board.beeps;
+  CHECK(std::find(b.begin(), b.end(), Beep::FirstCrack) != b.end());
+  CHECK(std::find(b.begin(), b.end(), Beep::SecondCrack) != b.end());
+  CHECK(!b.empty() && b.back() == Beep::Hatched);
+  e.ui.shot("17-home");
+}
+
+TEST(he_counts_steps_towards_the_goal_set_while_hatching) {
+  fake::Storage s;
+  Egg e(s);
+  hatch(e);
+  CHECK(e.app.hatched());
+  e.steps.count = 4321;
+  e.tick(1000);
+  e.tick(App::kRefreshMs);
+  CHECK_EQ(e.ui.idle.stepsToday, 4321u);
+  CHECK_EQ(e.ui.idle.stepGoal, 10000u);
+  e.ui.shot("18-home-steps");
+}
+
+TEST(menu_has_time_and_height_and_no_radio) {
+  fake::Storage s;
+  Egg e(s);
+  hatch(e);
+  e.tap(kLeftX - 20, kBarY);  // MENU
+  CHECK(e.mode() == Mode::Menu);
+  e.ui.shot("19-menu");
+  bool time = false, height = false;
+  for (int i = 0; i < 2 * tileRows(Bar::Menu); i++) {
+    time |= tileAt(Bar::Menu, i) == Key::Clock;
+    height |= tileAt(Bar::Menu, i) == Key::Height;
+  }
+  CHECK(time && height);
+  e.tap(180, 5 * kBarTop / 8);  // HEIGHT, third row on the right
+  CHECK(e.mode() == Mode::Setup);
+  CHECK(e.ui.setup.page == SetupPage::Height);
+  CHECK(e.ui.setup.from == SetupFrom::Menu);
+  e.ui.shot("20-height-from-menu");
+  e.tap(kLeftX, kBarY);  // BACK
+  CHECK(e.mode() == Mode::Menu);
+  e.tap(60, 5 * kBarTop / 8);  // TIME, third row on the left
+  CHECK(e.ui.setup.page == SetupPage::Date);
+  CHECK(e.ui.setup.from == SetupFrom::Menu);
+}
+
+TEST(care_has_feed_litter_fetch_and_play) {
+  CHECK_EQ(tileRows(Bar::Care), 2);
+  CHECK(tileAt(Bar::Care, 0) == Key::Feed);
+  CHECK(tileAt(Bar::Care, 1) == Key::Litter);
+  CHECK(tileAt(Bar::Care, 2) == Key::Fetch);
+  CHECK(tileAt(Bar::Care, 3) == Key::Play);
+  fake::Storage s;
+  Egg e(s);
+  hatch(e);
+  e.tap(120, kBarY);  // CARE
+  CHECK(e.mode() == Mode::Care);
+  e.ui.shot("21-care");
+}
+
+TEST(reset_egg_asks_first_then_brings_back_the_egg_keeping_the_steps) {
+  fake::Storage s;
+  Egg e(s);
+  hatch(e);
+  e.steps.count = 2500;
+  e.tick(1000);
+  e.tap(200, kBarY);  // INFO
+  CHECK(e.mode() == Mode::Info);
+  CHECK(e.ui.info.hatched);
+  CHECK(e.ui.info.ageKnown);
+  CHECK_EQ(e.ui.info.daysOld, 0u);
+  e.ui.shot("22-info");
+  e.tap(kRightX, kBarY);  // RESET EGG
+  CHECK(e.ui.info.resetAsk);
+  e.ui.shot("23-reset-ask");
+  e.tap(kLeftX, kBarY);  // BACK: nothing happens
+  CHECK(!e.ui.info.resetAsk);
+  CHECK(e.app.hatched());
+  e.tap(kRightX, kBarY);
+  e.tap(kRightX, kBarY);  // RESET
+  CHECK(e.mode() == Mode::Idle);
+  CHECK(!e.app.hatched());
+  CHECK(e.ui.idle.unhatched);
+  CHECK(s.hatch.stage == HatchSave::Egg);
+  CHECK(s.catPackRemoves >= 1);
+  CHECK(!e.app.counting());
+  CHECK_EQ(e.app.stepLog().today().steps, 2500u);  // his steps stay in the log
+  CHECK_EQ(s.config.stepGoal, 10000u);
+  // And shaken again, a new cat with all his rerolls.
+  e.shake();
+  CHECK(e.ui.setup.page == SetupPage::Meet);
+  CHECK_EQ(e.ui.setup.rerollsLeft, kRerolls);
+}
+
+TEST(switched_off_while_choosing_it_comes_back_to_the_same_cat) {
+  fake::Storage s;
+  cp_cat chosen{};
+  {
+    Egg e(s);
+    e.shake();
+    e.tap(kLeftX, kBarY);
+    e.tap(kRightX, kBarY);  // one reroll used
+    chosen = s.hatch.cat;
+  }
+  Egg e(s);
+  e.tick();
+  CHECK(e.mode() == Mode::Setup);
+  CHECK(e.ui.setup.page == SetupPage::Meet);
+  CHECK_EQ(e.ui.setup.rerollsLeft, kRerolls - 1);
+  CHECK(memcmp(&chosen, &s.hatch.cat, sizeof(chosen)) == 0);
+  e.paint();
+  CHECK(e.ui.setup.cat.frame_count > 0);
+}
+
+TEST(switched_on_again_he_is_drawn_from_flash) {
+  fake::Storage s;
+  {
+    Egg e(s);
+    hatch(e);
+    CHECK(e.app.hatched());
+  }
+  Egg e(s);
+  e.tick();
+  CHECK(e.app.hatched());
+  CHECK(e.app.counting());
+  CHECK(!e.ui.idle.catHatching);
+  CHECK(!e.studio.busy());  // nothing to draw again
+}
+
+TEST(a_lost_pack_is_drawn_again_with_the_egg_showing_hatching) {
+  fake::Storage s;
+  {
+    Egg e(s);
+    hatch(e);
+  }
+  const std::string kept = s.catPack;
+  s.catPack.clear();
+  Egg e(s);
+  e.tick(App::kRefreshMs);
+  CHECK(e.ui.idle.catHatching);
+  e.paint();
+  e.tick(App::kRefreshMs);
+  CHECK(!e.ui.idle.catHatching);
+  CHECK(s.catPack == kept);  // the same cat, drawn the same
+}
+
+TEST(the_clock_lost_asks_for_the_date_and_time_at_switch_on) {
+  fake::Storage s;
+  {
+    Egg e(s);
+    hatch(e);
+  }
+  Egg e(s, false);
+  e.tick();
+  CHECK(e.mode() == Mode::Setup);
+  CHECK(e.ui.setup.page == SetupPage::Date);
+  CHECK(e.ui.setup.from == SetupFrom::ClockLost);
+  e.ui.shot("24-clock-lost");
+  e.tap(kLeftX, kBarY);  // no BACK: the time is needed
+  CHECK(e.ui.setup.page == SetupPage::Date);
+  e.tap(kRightX, kBarY);
+  e.tap(kRightX, kBarY);  // SET
+  CHECK(e.mode() == Mode::Idle);
+  CHECK(e.clock.valid());
+}
+
+TEST(pwr_held_five_seconds_switches_off_and_a_second_says_to_keep_holding) {
+  fake::Storage s;
+  Egg e(s);
+  hatch(e);
+  for (int i = 0; i < 60; i++) e.tick(25, Inputs{false, true, {}});
+  CHECK(e.ui.offHolds.size() > 0);
+  e.ui.shot("25-keep-holding", 0);
+  for (int i = 0; i < 200 && e.mode() != Mode::SwitchingOff && e.mode() != Mode::Off; i++)
+    e.tick(25, Inputs{false, true, {}});
+  CHECK(e.mode() == Mode::SwitchingOff || e.mode() == Mode::Off);
+}
+
+TEST(every_rolled_cat_has_a_recipe_and_a_bow_tie) {
+  Rng rng(12345);
+  for (int i = 0; i < 2000; i++) {
+    const int bow = static_cast<int>(rng.below(static_cast<uint32_t>(bowCount())));
+    CatLook look = rollCat(rng, bow);
+    cp_cat cat{};
+    CHECK(recipeFor(look, cat));
+    CHECK(bow < bowCount());
+  }
+  CHECK_EQ(bowCount(), kBowCols * kBowRows);
+}

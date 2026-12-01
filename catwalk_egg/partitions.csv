@@ -1,0 +1,7 @@
+# The egg's flash (16 MB): one 10 MB app (the cat rig the egg paints its cats from is 5.5 MB of it),
+# the settings in NVS, the hatched cat's clips in FAT, and room for a crash report.
+# Name,   Type, SubType,  Offset,   Size, Flags
+nvs,      data, nvs,      0x9000,   0x5000,
+factory,  app,  factory,  0x10000,  0xA00000,
+ffat,     data, fat,      0xA10000, 0x5E0000,
+coredump, data, coredump, 0xFF0000, 0x10000,
