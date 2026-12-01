@@ -106,6 +106,14 @@ class Storage {
   }
   // Whether or not one is kept.
   virtual void removeCatPack() {}
+  // The cat's look as the cat menu names it (catLookJson in cat_roller.h), kept for a phone to
+  // draw the same cat if the egg is ever paired with the CatWalk app. nullptr removes it.
+  virtual void saveCatLook(const char* /*json*/) {}
+  // The look saved last, into `out` (empty if none). The length, 0 for none.
+  virtual size_t loadCatLook(char* out, size_t cap) {
+    if (cap) out[0] = 0;
+    return 0;
+  }
 };
 
 // Throw: a ball thrown. Fetched: back with it, or a catch. Squeak: the toy caught. Found: a find's

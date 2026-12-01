@@ -368,6 +368,11 @@ class App {
   SetupPage setupPage_ = SetupPage::Meet;
   SetupFrom setupFrom_ = SetupFrom::Hatching;
   static constexpr int kShownMax = 1 + kRerolls;
+  // The cat on MEET, and the one kept, as the app names it (catLookJson), as saved.
+  static constexpr size_t kLookJsonBytes = 512;
+  char lookJson_[kLookJsonBytes] = {};
+  void saveLook();
+  void lookBow(int bow);
   CatLook shown_[kShownMax];  // the cats MEET has shown this hatching, the newest last
   int shownCount_ = 0;
   uint32_t previewSerial_ = 0;

@@ -584,3 +584,71 @@ TEST(every_rolled_cat_has_a_recipe_and_a_bow_tie) {
   }
   CHECK_EQ(bowCount(), kBowCols * kBowRows);
 }
+
+// The look as the CatWalk app names it (devices.cat_look), saved from MEET on, for a phone to draw the
+// same cat if the egg is ever paired.
+TEST(the_cats_look_is_saved_as_the_app_names_it) {
+  CatLook look;
+  look.pattern = "Tabby";
+  look.coat = "Orange";
+  look.groups = 2;
+  look.group[0] = "Socks";
+  look.choice[0] = "Short";
+  look.group[1] = "Bib";
+  look.choice[1] = "None";
+  look.eyes = "Green";
+  look.eyeStyle = "wide";
+  look.body = -1;
+  look.tail = 2;
+  look.tailTrim = 18;
+  look.bow = 0;
+  char json[512];
+  catLookJson(look, json, sizeof(json));
+  CHECK_EQ(std::string(json),
+           std::string(R"({"v":1,"pattern":"Tabby","coat":"Orange","marks":{"Socks":"Short","Bib":"None"},)"
+                       R"("seed":null,"eyes":"Green","right_eye":null,"eye_style":"wide","body":-1,"tail":2,)"
+                       R"("tail_trim":18,"bow":")") + bowName(0) + "\"}");
+  look.seed = 4;
+  look.rightEye = "Blue \"odd\"";
+  catLookJson(look, json, sizeof(json));
+  CHECK(strstr(json, R"("seed":4,)") != nullptr);
+  CHECK(strstr(json, R"("right_eye":"Blue \"odd\"",)") != nullptr);
+  char small[16];
+  CHECK_EQ(catLookJson(look, small, sizeof(small)), static_cast<size_t>(0));  // too long: none
+  CHECK_EQ(small[0], '\0');
+
+  fake::Storage s;
+  {
+    Egg e(s);
+    e.shake();
+    CHECK(s.look.rfind(R"({"v":1,"pattern":")", 0) == 0);
+    CHECK(s.look.find(std::string(R"("bow":")") + bowName(s.hatch.bow) + "\"}") != std::string::npos);
+    const std::string first = s.look;
+    e.tap(kLeftX, kBarY);
+    e.tap(kRightX, kBarY);  // a reroll: another cat
+    CHECK(s.look != first);
+  }
+  const std::string kept = s.look;
+  Egg e(s);  // switched off and on while choosing
+  e.tick();
+  e.tap(kRightX, kBarY);  // KEEP
+  e.tap(kRightX, kBarY);  // ARE YOU SURE? KEEP
+  CHECK(e.ui.setup.page == SetupPage::Bow);
+  const int bow = s.hatch.bow == 3 ? 4 : 3;
+  const int cellW = kBowAreaW / kBowCols, cellH = (kScreenH - kBarTop) / kBowRows;
+  e.tap(bow % kBowCols * cellW + cellW / 2, kBarTop + bow / kBowCols * cellH + cellH / 2);
+  CHECK_EQ(static_cast<int>(s.hatch.bow), bow);
+  const size_t at = kept.rfind(R"(,"bow":)");
+  CHECK(s.look == kept.substr(0, at) + R"(,"bow":")" + bowName(bow) + "\"}");  // the same cat, his bow tie
+  e.tap(220, kBarY);
+  for (int i = 0; i < 5; i++) e.tap(kRightX, kBarY);
+  e.paint();
+  for (int i = 0; i < 60 && e.mode() == Mode::Hatching; i++) e.tick(100);
+  CHECK(e.app.hatched());
+  CHECK(s.look.find(std::string(R"("bow":")") + bowName(bow) + "\"}") != std::string::npos);  // kept as hatched
+  e.tap(200, kBarY);      // INFO
+  e.tap(kRightX, kBarY);  // RESET EGG
+  e.tap(kRightX, kBarY);  // RESET
+  CHECK(s.hatch.stage == HatchSave::Egg);
+  CHECK(s.look.empty());  // RESET EGG: gone with him
+}

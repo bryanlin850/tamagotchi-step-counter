@@ -174,6 +174,17 @@ class Storage : public luna::Storage {
     catHeldSaved = true;
     return true;
   }
+  void saveCatLook(const char* json) override {
+    look = json ? json : "";
+    lookSaves++;
+  }
+  size_t loadCatLook(char* out, size_t cap) override {
+    if (!cap) return 0;
+    size_t n = std::min(look.size(), cap - 1);
+    memcpy(out, look.data(), n);
+    out[n] = 0;
+    return n;
+  }
   void removeCatPack() override {
     catPack.clear();
     catHeldSaved = false;
@@ -193,6 +204,8 @@ class Storage : public luna::Storage {
   bool catUnreadable = false;
   bool fatFull = false;
   int catPackSaves = 0, catPackRemoves = 0;
+  std::string look;  // the saved look's JSON, "" for none
+  int lookSaves = 0;
 };
 
 class Board : public luna::Board {

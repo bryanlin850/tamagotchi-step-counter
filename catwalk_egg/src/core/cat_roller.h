@@ -112,6 +112,12 @@ CatLook rollCat(Rng& rng, int bow, const CatLook* avoid = nullptr, int avoidCoun
 bool recipeFor(const CatLook& look, cp_cat& out);
 // The recipe in another bow tie.
 void setBow(cp_cat& cat, int bow);
+// The look as the CatWalk app keeps it (devices.cat_look, the app's CatLook.swift): the menu's
+// version and picks by name, e.g. {"v":1,"pattern":"Tabby","coat":"Orange","marks":{...},
+// "seed":null,"eyes":"Green","right_eye":null,"eye_style":"wide","body":0,"tail":0,
+// "tail_trim":0,"bow":"Red"}. Empty if it doesn't fit in `cap` bytes.
+constexpr int kCatMenuVersion = 1;
+size_t catLookJson(const CatLook& look, char* out, size_t cap);
 // The look is one the menu rolls (for the tests).
 bool lookIsValid(const CatLook& look);
 

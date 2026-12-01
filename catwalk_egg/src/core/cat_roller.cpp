@@ -343,4 +343,97 @@ bool lookIsValid(const CatLook& look) {
   return false;
 }
 
+namespace {
+// A JSON writer into a fixed buffer: false once it no longer fits.
+struct Json {
+  char* p;
+  size_t cap, len = 0;
+  bool ok = true;
+  void raw(const char* s) {
+    for (; *s && ok; s++) put(*s);
+  }
+  void put(char c) {
+    if (len + 1 >= cap) {
+      ok = false;
+      return;
+    }
+    p[len++] = c;
+  }
+  void str(const char* s) {
+    if (!s) {
+      raw("null");
+      return;
+    }
+    put('"');
+    for (; *s && ok; s++) {
+      const unsigned char c = static_cast<unsigned char>(*s);
+      if (c == '"' || c == '\\') {
+        put('\\');
+        put(static_cast<char>(c));
+      } else if (c < 0x20) {
+        char e[8];
+        snprintf(e, sizeof(e), "\\u%04x", c);
+        raw(e);
+      } else {
+        put(static_cast<char>(c));
+      }
+    }
+    put('"');
+  }
+  void num(int v) {
+    char n[16];
+    snprintf(n, sizeof(n), "%d", v);
+    raw(n);
+  }
+  void key(const char* k, bool first = false) {
+    if (!first) put(',');
+    str(k);
+    put(':');
+  }
+};
+}  // namespace
+
+size_t catLookJson(const CatLook& look, char* out, size_t cap) {
+  if (!out || cap == 0) return 0;
+  Json j{out, cap};
+  j.put('{');
+  j.key("v", true);
+  j.num(kCatMenuVersion);
+  j.key("pattern");
+  j.str(look.pattern);
+  j.key("coat");
+  j.str(look.coat);
+  j.key("marks");
+  j.put('{');
+  for (int i = 0; i < look.groups && i < kMaxLookGroups; i++) {
+    j.key(look.group[i], i == 0);
+    j.str(look.choice[i]);
+  }
+  j.put('}');
+  j.key("seed");
+  if (look.seed < 0) j.raw("null");
+  else j.num(look.seed);
+  j.key("eyes");
+  j.str(look.eyes);
+  j.key("right_eye");
+  j.str(look.rightEye);
+  j.key("eye_style");
+  j.str(look.eyeStyle);
+  j.key("body");
+  j.num(look.body);
+  j.key("tail");
+  j.num(look.tail);
+  j.key("tail_trim");
+  j.num(look.tailTrim);
+  j.key("bow");
+  j.str(bowName(look.bow));
+  j.put('}');
+  if (!j.ok) {
+    out[0] = 0;
+    return 0;
+  }
+  out[j.len] = 0;
+  return j.len;
+}
+
 }  // namespace luna

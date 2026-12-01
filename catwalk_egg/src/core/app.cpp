@@ -75,6 +75,7 @@ void App::begin(uint32_t nowMs, bool pwrHeldAtBoot, bool usbAtBoot) {
   } else if (hatch_.stage == HatchSave::Choosing) {
     // Switched off while choosing: MEET again with the cat it showed, and the rerolls it had left.
     shownCount_ = 0;
+    d_.storage.loadCatLook(lookJson_, sizeof(lookJson_));
     d_.studio.preview(hatch_.cat, hatch_.bow);
     setupFrom_ = SetupFrom::Hatching;
     setupPage_ = SetupPage::Meet;
@@ -1072,6 +1073,8 @@ void App::rollNew() {
     shownCount_--;
   }
   shown_[shownCount_++] = look;
+  catLookJson(look, lookJson_, sizeof(lookJson_));
+  saveLook();
   cp_cat cat{};
   if (!recipeFor(look, cat)) return;  // never for a rolled look (cat_roller tests)
   hatch_.cat = cat;
@@ -1143,6 +1146,7 @@ void App::updateSetup(uint32_t nowMs, Event b, Event p, Key key) {
           hatch_.bow = static_cast<uint8_t>(bow);
           setBow(hatch_.cat, bow);
           d_.studio.setBow(bow);
+          lookBow(bow);
           saveHatch();
           render(nowMs);
         }
@@ -1369,6 +1373,19 @@ void App::hatchDone(uint32_t nowMs) {
 
 void App::saveHatch() { d_.storage.saveHatch(hatch_); }
 
+void App::saveLook() { d_.storage.saveCatLook(lookJson_[0] ? lookJson_ : nullptr); }
+
+// A new bow tie in the saved look: its "bow" is always the last field.
+void App::lookBow(int bow) {
+  char* at = strstr(lookJson_, ",\"bow\":");
+  if (!at) return;
+  char tail[64];
+  snprintf(tail, sizeof(tail), ",\"bow\":\"%s\"}", bowName(bow));
+  if (static_cast<size_t>(at - lookJson_) + strlen(tail) >= sizeof(lookJson_)) return;
+  strcpy(at, tail);
+  saveLook();
+}
+
 // RESET EGG: back to an egg to shake, his look and what he found gone; the steps and the settings
 // stay.
 void App::resetEgg(uint32_t nowMs) {
@@ -1385,6 +1402,8 @@ void App::resetEgg(uint32_t nowMs) {
   revealCount_ = revealsLit_ = 0;
   repainting_ = false;
   dropCat();
+  lookJson_[0] = 0;
+  saveLook();
   finds_.clear();
   d_.storage.saveFinds(finds_);
   toys_.clear();

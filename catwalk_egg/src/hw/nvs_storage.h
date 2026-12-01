@@ -31,6 +31,8 @@ class NvsStorage : public luna::Storage {
   uint8_t* loadCatPack(size_t& len, uint8_t sha[luna::kSha256Bytes]) override;
   bool saveCatPack(const uint8_t* bytes, size_t len, const uint8_t sha[luna::kSha256Bytes]) override;
   void removeCatPack() override;
+  void saveCatLook(const char* json) override;
+  size_t loadCatLook(char* out, size_t cap) override;
 
  private:
   bool fat(bool format);

@@ -26,6 +26,7 @@ constexpr const char* kFindsKey = "finds";
 constexpr const char* kToysKey = "toys";  // a cat's toys used and traded, and the day's game hearts (toys.h)
 constexpr const char* kHatchKey = "hatch";  // the egg's cat (hal.h: HatchSave)
 constexpr const char* kTimeKey = "time";    // the clock's time, now and then
+constexpr const char* kLookKey = "look";  // the cat's look as the app names it (cat_roller.h: catLookJson)
 constexpr const char* kCatHeldKey = "catheld";  // the sha256 of the pack kept in FAT, as it was saved
 // A hatched cat's pack in FAT, and the one being written: renamed over it once whole, so a power cut
 // mid-write leaves the old one (or none).
@@ -236,6 +237,18 @@ bool NvsStorage::saveCatPack(const uint8_t* bytes, size_t len, const uint8_t sha
   FFat.remove(kCatPath);
   if (!FFat.rename(kCatNewPath, kCatPath)) return false;
   return prefs_.putBytes(kCatHeldKey, sha, luna::kSha256Bytes) == luna::kSha256Bytes;
+}
+
+void NvsStorage::saveCatLook(const char* json) {
+  if (!open_) return;
+  if (json) prefs_.putString(kLookKey, json);
+  else if (prefs_.isKey(kLookKey)) prefs_.remove(kLookKey);
+}
+
+size_t NvsStorage::loadCatLook(char* out, size_t cap) {
+  if (cap) out[0] = 0;
+  if (!open_ || !cap || !prefs_.isKey(kLookKey)) return 0;
+  return prefs_.getString(kLookKey, out, cap);
 }
 
 void NvsStorage::removeCatPack() {

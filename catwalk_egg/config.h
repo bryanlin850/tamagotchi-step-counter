@@ -3,7 +3,7 @@
 #pragma once
 
 // This firmware's own version, apart from the app-paired egg's.
-#define FIRMWARE_VERSION "1.0.1"
+#define FIRMWARE_VERSION "1.0.2"
 
 // Pins for board revision V2.1 (the model number is printed on the PCB), from the schematic.
 // Older boards use SYS_EN 35, SYS_OUT 36, buzzer 33 and RTC INT 41 instead.
