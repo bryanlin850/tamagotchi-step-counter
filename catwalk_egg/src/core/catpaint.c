@@ -2387,14 +2387,16 @@ int cp_pack_staged(const cp_rig* rig, const cp_cat* cat, uint8_t** out, size_t* 
   // place its idle stand-ins end (each idle's bytes again), and its other sides after them.
   size_t kept = 0, sides_at = 0;
   if (stage == CP_PACK_LATER) {
-    if (!now || now_len < table + 4u * CP_PACK_CLIPS || memcmp(now, "LCAT", 4) != 0 || get32(now + 8) != now_len) return 1;
+    // A NOW pack (its stand-ins idle's bytes, each inside it), of its own length.
+    if (!cp_pack_owes_later(now, now_len) || get32(now + 8) != now_len) return 1;
     const uint32_t idle_at = get32(now + table), idle_end = get32(now + table + 4);
     kept = get32(now + table + 4u * (CP_PACK_CLIPS - CP_LATER_CLIPS));
     sides_at = kept + (size_t)CP_LATER_CLIPS * (idle_end - idle_at);
-    if (idle_at != table + 4u * CP_PACK_CLIPS || idle_end <= idle_at || kept > now_len || sides_at > now_len) return 1;
-    for (int i = CP_PACK_CLIPS - CP_LATER_CLIPS; i < CP_PACK_CLIPS; i++)  // the stand-ins are idle's bytes
-      if (memcmp(now + get32(now + table + 4u * (size_t)i), now + idle_at, idle_end - idle_at) != 0) return 1;
+    if (idle_at != table + 4u * CP_PACK_CLIPS || kept < idle_end || kept % 4 || sides_at > now_len) return 1;
+    for (int i = 1; i <= CP_LATER_CLIPS; i++)  // the stand-ins one after another from `kept`, as NOW lays them
+      if (get32(now + table + 4u * (size_t)(CP_PACK_CLIPS - CP_LATER_CLIPS + i - 1)) != kept + (size_t)(i - 1) * (idle_end - idle_at)) return 1;
     if ((sides_at < now_len) != (sided != 0)) return 1;
+    if (sided && now_len - sides_at < 8u + 8u * CP_FAR_SIDE_CLIPS) return 1;
   }
   // Which frames of each mirrored clip only hold the one before: its other side's are the same.
   uint8_t* same = calloc((size_t)CP_FAR_SIDE_CLIPS * (size_t)(most > 0 ? most : 1), 1);

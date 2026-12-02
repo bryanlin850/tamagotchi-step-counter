@@ -580,6 +580,11 @@ TEST(a_pack_drawn_in_two_goes_is_the_same_as_in_one) {
     size_t badLen = 0;
     CHECK(cp_pack_staged(rig, &cat, &bad, &badLen, nullptr, nullptr, nullptr, CP_PACK_LATER, all, allLen) != 0);  // owes nothing
     CHECK(bad == nullptr);
+    std::vector<uint8_t> damaged(now, now + nowLen);  // present's place past the end: refused, nothing read there
+    const uint32_t far = static_cast<uint32_t>(nowLen + 4096);
+    memcpy(damaged.data() + 12 + 4 * (kCatPackClips - 1), &far, 4);
+    CHECK(cp_pack_staged(rig, &cat, &bad, &badLen, nullptr, nullptr, nullptr, CP_PACK_LATER, damaged.data(), damaged.size()) != 0);
+    CHECK(!cp_pack_owes_later(damaged.data(), damaged.size()));
     free(all);
     free(now);
     free(later);
