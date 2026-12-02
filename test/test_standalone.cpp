@@ -875,3 +875,30 @@ TEST(hatching_lets_go_of_the_meet_preview_and_the_next_egg_draws_another) {
   CHECK(e.mode() == Mode::Setup);
   CHECK(e.ui.setup.cat.frame_count > 1);  // a new preview, drawn afresh
 }
+
+// Let go of while a preview frame is being painted: the painter finishes that frame, then lets go of
+// the buffers itself (never under it); a later preview draws again.
+CatStudio* gReleasing = nullptr;
+void releaseMidFrame() {
+  if (gReleasing) gReleasing->releasePreview();
+  gReleasing = nullptr;
+}
+
+TEST(the_preview_let_go_of_mid_frame_is_freed_after_the_frame_and_drawn_again_later) {
+  CatStudio studio{cat_rig, cat_rig_len};
+  cp_cat cat{};
+  Rng rng(42);
+  CHECK(recipeFor(rollCat(rng, 0), cat));
+  studio.preview(cat, 0);
+  gReleasing = &studio;
+  studio.work(releaseMidFrame);  // the first frame: let go of while it was painted
+  CHECK(gReleasing == nullptr);                  // the release came mid-frame
+  CHECK_EQ(studio.previewSprite().frame_count, 0);
+  CHECK(!studio.busy());
+  CHECK(!studio.work());  // nothing left to draw
+  studio.preview(cat, 0);
+  while (studio.work()) {
+  }
+  CHECK(studio.previewSprite().frame_count > 1);
+  CHECK(studio.previewDone());
+}
