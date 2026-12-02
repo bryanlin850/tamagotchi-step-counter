@@ -8,6 +8,10 @@ also play with the cat and set up optional reminders for feeding it and cleaning
 This firmware works on its own. There is no app, no account, no Wi-Fi and no Bluetooth: the egg
 draws its cat itself and keeps everything on the board.
 
+**Still in the works:** this version runs on its own. I'm working on wireless features (Wi-Fi and
+Bluetooth) and a companion app, so your egg can sync with your phone. Follow @bryan.thebuilder for
+updates.
+
 ## The hardware
 
 - **Waveshare ESP32-S3-Touch-LCD-1.69**, board revision **V2.1** (printed on the board). It has the
