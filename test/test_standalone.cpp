@@ -519,6 +519,7 @@ TEST(switched_on_again_he_is_drawn_from_flash) {
     Egg e(s);
     hatch(e);
     CHECK(e.app.hatched());
+    e.paint();  // find and present
   }
   Egg e(s);
   e.tick();
@@ -526,6 +527,65 @@ TEST(switched_on_again_he_is_drawn_from_flash) {
   CHECK(e.app.counting());
   CHECK(!e.ui.idle.catHatching);
   CHECK(!e.studio.busy());  // nothing to draw again
+}
+
+// Switched off before find and present were in: drawn at the next switch-on, his idle clip standing
+// in meanwhile (Home as usual, not HATCHING), then kept.
+TEST(switched_off_before_find_and_present_they_are_drawn_at_the_next_start) {
+  fake::Storage s;
+  {
+    Egg e(s);
+    hatch(e);
+    CHECK(e.studio.busy());  // find and present under way
+  }
+  CHECK_EQ(s.catPackSaves, 1);
+  CHECK(cp_pack_owes_later(reinterpret_cast<const uint8_t*>(s.catPack.data()), s.catPack.size()));
+  Egg e(s);
+  e.tick();
+  CHECK(e.app.hatched());
+  CHECK(!e.ui.idle.catHatching);
+  CHECK(e.studio.busy());
+  e.paint();
+  CHECK_EQ(s.catPackSaves, 2);
+  CHECK(!cp_pack_owes_later(reinterpret_cast<const uint8_t*>(s.catPack.data()), s.catPack.size()));
+  CHECK(!e.studio.busy());
+}
+
+// In two goes, the same pack byte for byte as in one: find and present standing in as idle in the
+// first, drawn into it in the second, his other sides kept where a cat has them.
+TEST(a_pack_drawn_in_two_goes_is_the_same_as_in_one) {
+  cp_rig* rig = cp_rig_open(cat_rig, cat_rig_len);
+  CHECK(rig != nullptr);
+  Rng rng(9001);
+  int sided = 0, plain = 0;
+  for (int i = 0; i < 400 && (sided < 1 || plain < 1); i++) {
+    cp_cat cat{};
+    CHECK(recipeFor(rollCat(rng, 3), cat));
+    int& seen = cp_two_sided(&cat) ? sided : plain;
+    if (seen) continue;
+    seen++;
+    uint8_t *all = nullptr, *now = nullptr, *later = nullptr;
+    size_t allLen = 0, nowLen = 0, laterLen = 0;
+    CHECK_EQ(cp_pack_staged(rig, &cat, &all, &allLen, nullptr, nullptr, nullptr, CP_PACK_ALL, nullptr, 0), 0);
+    CHECK_EQ(cp_pack_staged(rig, &cat, &now, &nowLen, nullptr, nullptr, nullptr, CP_PACK_NOW, nullptr, 0), 0);
+    CHECK(cp_pack_owes_later(now, nowLen));
+    CHECK(!cp_pack_owes_later(all, allLen));
+    CatPack p;
+    CHECK(readCatPack(now, nowLen, p));  // a pack the egg reads as it is
+    CHECK_EQ(p.clips[kCatPackClips - 1].frame_count, p.clips[0].frame_count);  // idle, standing in
+    CHECK_EQ(cp_pack_staged(rig, &cat, &later, &laterLen, nullptr, nullptr, nullptr, CP_PACK_LATER, now, nowLen), 0);
+    CHECK_EQ(laterLen, allLen);
+    CHECK(later && all && laterLen == allLen && memcmp(later, all, allLen) == 0);
+    uint8_t* bad = nullptr;
+    size_t badLen = 0;
+    CHECK(cp_pack_staged(rig, &cat, &bad, &badLen, nullptr, nullptr, nullptr, CP_PACK_LATER, all, allLen) != 0);  // owes nothing
+    CHECK(bad == nullptr);
+    free(all);
+    free(now);
+    free(later);
+  }
+  CHECK(sided == 1 && plain == 1);
+  cp_rig_close(rig);
 }
 
 TEST(a_lost_pack_is_drawn_again_with_the_egg_showing_hatching) {
@@ -681,6 +741,10 @@ TEST(his_clips_are_drawn_from_keep_and_take_the_bow_tie_picked) {
   for (int i = 0; i < 60 && e.mode() == Mode::Hatching; i++) e.tick(100);
   CHECK(e.app.hatched());
   CHECK_EQ(s.catPackSaves, 1);  // never drawn again for the bow tie
+  CHECK(cp_pack_owes_later(reinterpret_cast<const uint8_t*>(s.catPack.data()), s.catPack.size()));
+  e.paint();  // find and present, after he hatched
+  CHECK_EQ(s.catPackSaves, 2);
+  CHECK(!cp_pack_owes_later(reinterpret_cast<const uint8_t*>(s.catPack.data()), s.catPack.size()));
 
   // The same pixels as his clips drawn in that bow tie from the start.
   cp_rig* rig = cp_rig_open(cat_rig, cat_rig_len);

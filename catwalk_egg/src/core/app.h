@@ -245,6 +245,7 @@ class App {
   void dropCat();
   void freeOldCats();  // with none drawn, both slots let go: room for a new cat's drawing
   bool keepPack(uint32_t nowMs);  // the studio's pack, checked, saved and drawn; false when none or bad
+  void packLater(const uint8_t* bytes, size_t len);  // find and present, if the pack still owes them
 
   // Rings.
   bool remindsOn() const;  // any group on, with a time
@@ -396,6 +397,7 @@ class App {
   CatArt cat_[2];
   int catSlot_ = -1;
   int catNext_ = 0;
+  bool laterPending_ = false;  // find and present being drawn into his pack in the background
   bool repainting_ = false;  // his pack was lost and is being drawn again: HATCHING on the home screen
 
   // Games and finds.

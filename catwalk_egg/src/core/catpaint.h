@@ -142,6 +142,17 @@ typedef struct {
 int cp_pack_on(const cp_rig* rig, const cp_cat* cat, uint8_t** out, size_t* len, cp_progress progress, void* ctx,
                const cp_helper* helper);
 
+// cp_pack_on() in two goes, so he can hatch sooner. CP_PACK_NOW draws every clip but the last
+// CP_LATER_CLIPS (find and present, only needed once he finds a treasure), which hold a copy of his
+// idle clip meanwhile. CP_PACK_LATER, given that pack as `now`, draws only those two and keeps the
+// rest as `now` has them: the same bytes as CP_PACK_ALL, which draws them all in one go.
+#define CP_LATER_CLIPS 2
+enum { CP_PACK_ALL = 0, CP_PACK_NOW = 1, CP_PACK_LATER = 2 };
+int cp_pack_staged(const cp_rig* rig, const cp_cat* cat, uint8_t** out, size_t* len, cp_progress progress, void* ctx,
+                   const cp_helper* helper, int stage, const uint8_t* now, size_t now_len);
+// 1 when a pack's later clips are still his idle clip's stand-ins (a CP_PACK_NOW pack), else 0.
+int cp_pack_owes_later(const uint8_t* pack, size_t len);
+
 // The nearest colour the panel shows, as RGB565.
 uint16_t cp_snap565(const uint8_t* rgb);
 

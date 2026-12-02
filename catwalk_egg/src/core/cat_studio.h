@@ -7,7 +7,9 @@
 //   frame is in (MEET YOUR CAT and the bow tie page). His bow tie is drawn in four stand-in colours
 //   and shown in the one picked (setBow()), so a new pick shows at once without drawing him again.
 //
-//   pack(): all 20 of his clips as one pack (cat_pack.h), as the egg keeps and draws him. Drawn in
+//   pack(): his clips as one pack (cat_pack.h), as the egg keeps and draws him: all but find and
+//   present (catpaint.h's CP_PACK_NOW, which hold his idle clip meanwhile), so he hatches sooner;
+//   packLater() then draws those two into it in the background (CP_PACK_LATER). Drawn in
 //   the stand-in colours too, from KEEP on, and put in the bow tie picked (setBow()) as it is taken,
 //   so picking one never draws him again. Given a helper (setHelper()), each clip's frames are drawn
 //   on its core too, at the same time: the same pack in about half the time on the egg's two cores.
@@ -48,6 +50,10 @@ class CatStudio {
   void releasePreview();
 
   void pack(const cp_cat& cat, int bow);
+  // Find and present drawn into `now`, a pack() of this cat as taken (cp_pack_owes_later()): the
+  // whole pack, as takePack() gives it. `now` is only read, and must stay until this is done or
+  // stopped (the app keeps the cat it draws until the swap after next).
+  void packLater(const cp_cat& cat, int bow, const uint8_t* now, size_t nowLen);
   // -1: no pack being drawn or waiting; else how far it has got, 0 to 100.
   int packPct() const { return packPct_.load(); }
   // A finished pack, malloc'd, for the caller to keep (and free()); nullptr until there is one.
@@ -82,6 +88,7 @@ class CatStudio {
   bool previewBuffers();  // under lock_
   void freePreview();     // under lock_
   void runPack(void (*yield)());
+  void packLocked(const cp_cat& cat, int bow, int stage, const uint8_t* now, size_t nowLen);  // under lock_
   static int packProgress(void* ctx, int done, int total);
 
   const uint8_t* rigBytes_;
@@ -109,6 +116,9 @@ class CatStudio {
   static void recolourBow(uint8_t* pack, size_t len, int bow);
   bool packWanted_ = false;
   cp_cat packCat_{};
+  int packStage_ = CP_PACK_NOW;
+  const uint8_t* packNow_ = nullptr;  // CP_PACK_LATER's
+  size_t packNowLen_ = 0;
   uint8_t* packOut_ = nullptr;
   size_t packLen_ = 0;
   uint32_t job_ = 0;  // goes up with every request and cancel(): a pack being drawn for an older one stops

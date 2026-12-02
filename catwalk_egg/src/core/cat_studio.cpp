@@ -153,6 +153,18 @@ bool CatStudio::previewDone() const {
 
 void CatStudio::pack(const cp_cat& cat, int bow) {
   std::lock_guard<std::mutex> g(lock_);
+  packLocked(cat, bow, CP_PACK_NOW, nullptr, 0);
+}
+
+void CatStudio::packLater(const cp_cat& cat, int bow, const uint8_t* now, size_t nowLen) {
+  std::lock_guard<std::mutex> g(lock_);
+  packLocked(cat, bow, CP_PACK_LATER, now, nowLen);
+}
+
+void CatStudio::packLocked(const cp_cat& cat, int bow, int stage, const uint8_t* now, size_t nowLen) {
+  packStage_ = stage;
+  packNow_ = now;
+  packNowLen_ = nowLen;
   job_++;
   previewWanted_ = false;  // what is drawn of the preview stays shown
   packCat_ = cat;
@@ -342,16 +354,23 @@ int CatStudio::packProgress(void* ctx, int done, int total) {
 
 void CatStudio::runPack(void (*yield)()) {
   cp_cat cat;
+  int stage;
+  const uint8_t* now;
+  size_t nowLen;
   {
     std::lock_guard<std::mutex> g(lock_);
     if (!packWanted_) return;
     cat = packCat_;
+    stage = packStage_;
+    now = packNow_;
+    nowLen = packNowLen_;
     packJob_.store(job_);
   }
   PackCtx ctx{this, yield};
   uint8_t* out = nullptr;
   size_t len = 0;
-  const int err = cp_pack_on(rig_, &cat, &out, &len, packProgress, &ctx, hasHelper_ ? &helper_ : nullptr);
+  const int err = cp_pack_staged(rig_, &cat, &out, &len, packProgress, &ctx, hasHelper_ ? &helper_ : nullptr, stage, now,
+                                 nowLen);
   std::lock_guard<std::mutex> g(lock_);
   const bool current = packJob_.load() == job_ && packWanted_;
   packJob_.store(0);

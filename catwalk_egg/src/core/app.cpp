@@ -627,6 +627,12 @@ void App::updateCat(uint32_t nowMs, bool idle, bool pressing) {
     repainting_ = false;  // Waymond as built in, until the next switch-on tries again
     if (screenOn_ && mode_ == Mode::Idle) render(nowMs);
   }
+  if (laterPending_ && d_.studio.packPct() == 100) {  // find and present are in: the whole cat, kept
+    laterPending_ = false;
+    keepPack(nowMs);
+  } else if (laterPending_ && d_.studio.packFailed()) {
+    laterPending_ = false;  // his idle clip stands in until the next switch-on tries again
+  }
   if (flatBatteryOff(nowMs, pressing)) return;
   // The day's count and his pose follow the steps while someone looks.
   if (screenOn_ && mode_ == Mode::Idle && nowMs - lastRenderMs_ >= kRefreshMs) {
@@ -1414,7 +1420,7 @@ void App::resetEgg(uint32_t nowMs) {
   fedUntilMs_ = 0;
   gainPending_ = false;
   revealCount_ = revealsLit_ = 0;
-  repainting_ = false;
+  repainting_ = laterPending_ = false;
   dropCat();
   lookJson_[0] = 0;
   saveLook();
@@ -1440,6 +1446,7 @@ void App::loadCat(uint32_t nowMs) {
   if (bytes) sha256(bytes, len, sha);
   if (bytes && memcmp(sha, saved, kSha256Bytes) == 0 && readCatPack(bytes, len, pack)) {
     useCat(bytes, len, &pack);
+    packLater(bytes, len);
     return;
   }
   free(bytes);
@@ -1466,7 +1473,15 @@ bool App::keepPack(uint32_t nowMs) {
   sha256(bytes, len, sha);
   d_.storage.saveCatPack(bytes, len, sha);  // drawn even if FAT says no; then drawn again at switch-on
   useCat(bytes, len, &pack);
+  packLater(bytes, len);
   return true;
+}
+
+// Find and present, if his pack still owes them (drawn after he hatched, or a switch-off came first):
+// drawn now in the background, his idle clip standing in until they are in.
+void App::packLater(const uint8_t* bytes, size_t len) {
+  laterPending_ = cp_pack_owes_later(bytes, len) != 0;
+  if (laterPending_) d_.studio.packLater(hatch_.cat, hatch_.bow, bytes, len);
 }
 
 // The screens draw this pack from now on (nullptr: Waymond as built in). The one drawn until now is
