@@ -21,6 +21,11 @@
 #ifndef CP_PACK_START_BYTES
 #define CP_PACK_START_BYTES (2u << 20)
 #endif
+// Find and present on their own, after the hatch: a small start, as the pack he shows is held
+// beside them.
+#ifndef CP_LATER_START_BYTES
+#define CP_LATER_START_BYTES (64u << 10)
+#endif
 
 typedef struct {
   const uint8_t* runs;
@@ -2398,6 +2403,42 @@ int cp_pack_staged(const cp_rig* rig, const cp_cat* cat, uint8_t** out, size_t* 
     if ((sides_at < now_len) != (sided != 0)) return 1;
     if (sided && now_len - sides_at < 8u + 8u * CP_FAR_SIDE_CLIPS) return 1;
   }
+  if (stage == CP_PACK_LATER) {
+    // The later clips first, in a buffer of their own: painting them (the heaviest frames) never
+    // sits beside a whole new pack, only beside the one he shows. Then the pack, at its size, once.
+    buf t = {.p = malloc(CP_LATER_START_BYTES), .cap = CP_LATER_START_BYTES};
+    if (!t.p) return 1;
+    size_t at[CP_LATER_CLIPS];
+    int err = 0;
+    for (int j = 0; j < CP_LATER_CLIPS && !err && !t.bad; j++) {
+      pad4(&t);  // kept is 4-aligned, so each clip lies as it would in one go
+      at[j] = t.len;
+      err = pack_clip(rig, idx[CP_PACK_CLIPS - CP_LATER_CLIPS + j], &shown, &t, NULL, NULL, progress, ctx, &done, total,
+                      helper);
+    }
+    pad4(&t);
+    const size_t sides = kept + t.len, whole = sides + (now_len - sides_at);
+    uint8_t* p = err || t.bad || whole > UINT32_MAX ? NULL : malloc(whole);
+    if (!p) {
+      free(t.p);
+      return err ? err : 1;
+    }
+    buf b = {.p = p, .len = whole, .cap = whole};
+    memcpy(p, now, kept);  // the clips before, as they were (the table's later entries set below)
+    memcpy(p + kept, t.p, t.len);
+    memcpy(p + sides, now + sides_at, now_len - sides_at);
+    free(t.p);
+    for (int j = 0; j < CP_LATER_CLIPS; j++) set32(&b, table + 4u * (size_t)(CP_PACK_CLIPS - CP_LATER_CLIPS + j), (uint32_t)(kept + at[j]));
+    // His other sides as the NOW pack has them, each place moved on by as much as the clips before.
+    for (int k = 0; sided && k < CP_FAR_SIDE_CLIPS; k++) {
+      const size_t e = sides + 8u + 8u * (size_t)k + 4u;
+      set32(&b, e, (uint32_t)(get32(p + e) - sides_at + sides));
+    }
+    set32(&b, 8, (uint32_t)whole);
+    *out = p;
+    *len = whole;
+    return 0;
+  }
   // Which frames of each mirrored clip only hold the one before: its other side's are the same.
   uint8_t* same = calloc((size_t)CP_FAR_SIDE_CLIPS * (size_t)(most > 0 ? most : 1), 1);
   if (!same) return 1;
@@ -2408,11 +2449,7 @@ int cp_pack_staged(const cp_rig* rig, const cp_cat* cat, uint8_t** out, size_t* 
   put32(&b, 0);  // the length, at the end
   for (int i = 0; i < CP_PACK_CLIPS; i++) put32(&b, 0);
   int err = 0;
-  if (stage == CP_PACK_LATER) {
-    put_bytes(&b, now + b.len, kept - b.len);  // the clips before, as they were
-    for (int i = 0; i < CP_PACK_CLIPS - CP_LATER_CLIPS; i++) set32(&b, table + 4u * (size_t)i, get32(now + table + 4u * (size_t)i));
-  }
-  for (int i = stage == CP_PACK_LATER ? CP_PACK_CLIPS - CP_LATER_CLIPS : 0; i < CP_PACK_CLIPS && !err && !b.bad; i++) {
+  for (int i = 0; i < CP_PACK_CLIPS && !err && !b.bad; i++) {
     uint8_t* mine = NULL;
     for (int k = 0; k < CP_FAR_SIDE_CLIPS; k++)
       if (cp_far_side_clips[k] == i) mine = same + (size_t)k * (size_t)most;
@@ -2430,15 +2467,7 @@ int cp_pack_staged(const cp_rig* rig, const cp_cat* cat, uint8_t** out, size_t* 
     }
   }
   pad4(&b);
-  if (sided && !err && !b.bad && stage == CP_PACK_LATER) {
-    // His other sides as the NOW pack has them, each place moved on by as much as the clips before.
-    const size_t sides = b.len;
-    put_bytes(&b, now + sides_at, now_len - sides_at);
-    for (int k = 0; k < CP_FAR_SIDE_CLIPS && !b.bad; k++) {
-      const size_t at = sides + 8u + 8u * (size_t)k + 4u;
-      set32(&b, at, (uint32_t)(get32(b.p + at) - sides_at + sides));
-    }
-  } else if (sided && !err && !b.bad) {
+  if (sided && !err && !b.bad) {
     // His other side in the clips the egg mirrors (cat_pack.h's "SIDE"): which clip and where.
     put_bytes(&b, "SIDE", 4);
     put16(&b, CP_FAR_SIDE_CLIPS);
