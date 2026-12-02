@@ -842,3 +842,41 @@ TEST(a_helper_held_back_for_room_leaves_the_pack_the_same) {
   free(one);
   cp_rig_close(rig);
 }
+
+// The preview he was met in stays while the bow tie page can come back (BACK on DAILY GOAL), is let
+// go once HATCHING is up (1.0.6: room for the pack's two painters), and is made again for the next
+// egg's MEET.
+TEST(the_meet_preview_is_let_go_while_he_hatches_and_made_again_for_the_next_egg) {
+  fake::Storage s;
+  Egg e(s);
+  e.shake();
+  e.paint();
+  CHECK(e.studio.previewSprite().frame_count > 0);
+  e.tap(kRightX, kBarY);  // KEEP
+  e.tap(kRightX, kBarY);  // ARE YOU SURE? KEEP
+  e.tap(220, kBarY);      // NEXT: DAILY GOAL
+  CHECK(e.mode() == Mode::Goal);
+  e.tap(kLeftX, kBarY);   // BACK: the bow tie page, and him on it
+  CHECK(e.mode() == Mode::Setup);
+  CHECK(e.ui.setup.page == SetupPage::Bow);
+  CHECK(e.ui.setup.cat.frame_count > 0);
+  e.tap(220, kBarY);                                  // NEXT: DAILY GOAL
+  for (int i = 0; i < 5; i++) e.tap(kRightX, kBarY);  // REMINDERS, HEIGHT, DATE, TIME, HATCHING
+  CHECK(e.mode() == Mode::Hatching);
+  e.paint();  // the worker's next turn lets the preview go
+  CHECK_EQ(e.studio.previewSprite().frame_count, 0);
+  for (int i = 0; i < 60 && e.mode() == Mode::Hatching; i++) e.tick(100);
+  CHECK(e.app.hatched());
+  CHECK(e.ui.style.pet == Pet::Cat);
+
+  e.tick(1000);
+  e.tap(200, kBarY);      // INFO
+  e.tap(kRightX, kBarY);  // RESET EGG
+  e.tap(kRightX, kBarY);  // RESET
+  CHECK(!e.app.hatched());
+  e.shake();
+  e.paint();
+  CHECK(e.ui.setup.page == SetupPage::Meet);
+  CHECK(e.studio.previewSprite().frame_count > 0);  // made again
+  CHECK(e.ui.setup.cat.frame_count > 0);
+}

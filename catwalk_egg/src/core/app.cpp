@@ -1326,6 +1326,9 @@ void App::saveClock() {
 // He is the egg's from here: saved as hatched, so a switch-off or restart before his clips are drawn
 // brings him back (HATCHING on his home screen until they are) rather than MEET and another cat.
 void App::startHatching(uint32_t nowMs) {
+  // The preview he was met in: nothing shows it from here on (no way back to the bow tie page), and
+  // the painters can use the room (1.0.6).
+  d_.studio.dropPreview();
   hatch_.stage = HatchSave::Hatched;
   hatch_.hatchedAt = d_.clock.valid() ? d_.clock.nowUtc() : 0;
   saveHatch();

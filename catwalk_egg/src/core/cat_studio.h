@@ -54,6 +54,11 @@ class CatStudio {
   void cancel();
   bool busy() const;  // something is being drawn, or waits to be
 
+  // The preview's buffers let go (about 0.75 MB, more room for the pack's two painters): once
+  // HATCHING is up nothing shows him from them again. Done on the worker's side between frames;
+  // the next preview() has them made again.
+  void dropPreview();
+
   // Another core for the pack's frames (catpaint.h's cp_helper); set before the first pack().
   void setHelper(const cp_helper& helper) {
     helper_ = helper;
@@ -75,6 +80,8 @@ class CatStudio {
     std::atomic<int> frames{0};
   };
   bool openRig();
+  bool previewBuffers();  // under lock_: the preview's buffers, made if they aren't there
+  void dropPreviewIfAsked();  // the worker's side of dropPreview()
   bool previewFrame(void (*yield)());
   void runPack(void (*yield)());
   static int packProgress(void* ctx, int done, int total);
@@ -96,6 +103,7 @@ class CatStudio {
   Preview previews_[2];
   int shown_ = 0;          // the preview the app shows
   bool previewWanted_ = false;
+  bool dropPreviewWanted_ = false;
   int previewNext_ = 0;    // its next frame to draw
   cp_cat previewCat_{};
   int bow_ = 0;

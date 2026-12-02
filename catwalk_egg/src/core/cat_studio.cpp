@@ -57,16 +57,46 @@ bool CatStudio::openRig() {
   if (idleClip_ < 0 || idleW_ <= 0 || idleH_ <= 0 || idleW_ > LUNA_SPRITE_MAX_STORED_W) return false;
   // Each row as runs of at most 128 indices, each run a byte longer.
   frameCap_ = static_cast<uint32_t>(idleH_) * static_cast<uint32_t>(idleW_ + (idleW_ + 127) / 128);
-  rgb_ = static_cast<uint8_t*>(malloc(static_cast<size_t>(idleW_) * idleH_ * 3));
-  alpha_ = static_cast<uint8_t*>(malloc(static_cast<size_t>(idleW_) * idleH_));
-  lookup_ = static_cast<uint8_t*>(malloc(65536));
-  for (Preview& p : previews_) p.data = static_cast<uint8_t*>(malloc(static_cast<size_t>(frameCap_) * idleFrames_));
+  return true;  // the preview's buffers are made when a preview is drawn (previewBuffers())
+}
+
+bool CatStudio::previewBuffers() {
+  if (!rgb_) rgb_ = static_cast<uint8_t*>(malloc(static_cast<size_t>(idleW_) * idleH_ * 3));
+  if (!alpha_) alpha_ = static_cast<uint8_t*>(malloc(static_cast<size_t>(idleW_) * idleH_));
+  if (!lookup_) lookup_ = static_cast<uint8_t*>(malloc(65536));
+  for (Preview& p : previews_)
+    if (!p.data) p.data = static_cast<uint8_t*>(malloc(static_cast<size_t>(frameCap_) * idleFrames_));
   return rgb_ && alpha_ && lookup_ && previews_[0].data && previews_[1].data;
+}
+
+void CatStudio::dropPreview() {
+  std::lock_guard<std::mutex> g(lock_);
+  previewWanted_ = false;
+  dropPreviewWanted_ = true;
+}
+
+// On the worker's side, so never while a preview frame is being drawn into them. The screens show
+// the egg's HATCHING meanwhile, never the preview.
+void CatStudio::dropPreviewIfAsked() {
+  std::lock_guard<std::mutex> g(lock_);
+  if (!dropPreviewWanted_) return;
+  dropPreviewWanted_ = false;
+  for (Preview& p : previews_) {
+    free(p.data);
+    p.data = nullptr;
+    p.frames.store(0);
+  }
+  free(rgb_);
+  free(alpha_);
+  free(lookup_);
+  rgb_ = alpha_ = lookup_ = nullptr;
+  previewSerial_.fetch_add(1);
 }
 
 void CatStudio::preview(const cp_cat& cat, int bow) {
   std::lock_guard<std::mutex> g(lock_);
   job_++;
+  dropPreviewWanted_ = false;  // wanted again
   packWanted_ = false;
   packPct_.store(-1);
   // Into the one not shown, which the screens may still be drawing for a moment: it is shown from now.
@@ -192,6 +222,7 @@ bool CatStudio::busy() const {
 }
 
 bool CatStudio::work(void (*yield)()) {
+  dropPreviewIfAsked();
   bool pack = false, preview = false;
   {
     std::lock_guard<std::mutex> g(lock_);
@@ -221,6 +252,10 @@ bool CatStudio::previewFrame(void (*yield)()) {
   {
     std::lock_guard<std::mutex> g(lock_);
     if (!previewWanted_) return false;
+    if (!previewBuffers()) {  // no room for them: no preview, as before when the rig was opened
+      previewWanted_ = false;
+      return false;
+    }
     cat = previewCat_;
     frame = previewNext_;
     which = shown_;
@@ -297,6 +332,7 @@ int CatStudio::packProgress(void* ctx, int done, int total) {
   PackCtx* c = static_cast<PackCtx*>(ctx);
   CatStudio* s = c->studio;
   if (c->yield) c->yield();
+  s->dropPreviewIfAsked();  // HATCHING came up while he is being drawn
   s->packPct_.store(total > 0 ? static_cast<int>(static_cast<int64_t>(done) * 99 / total) : 0);
   std::lock_guard<std::mutex> g(s->lock_);
   return s->job_ != s->packJob_.load() || !s->packWanted_ ? 1 : 0;  // a newer request, or cancel(): stop
