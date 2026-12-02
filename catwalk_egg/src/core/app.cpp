@@ -1332,6 +1332,7 @@ void App::startHatching(uint32_t nowMs) {
   hatchStartMs_ = nowMs;
   hatchCracked_[0] = hatchCracked_[1] = false;
   shownHatchPct_ = -1;
+  previewLetGo_ = false;
   if (d_.studio.packPct() < 0 && !d_.studio.busy()) d_.studio.pack(hatch_.cat, hatch_.bow);  // in case it was lost
   lastInputMs_ = nowMs;
   setMode(Mode::Hatching, nowMs);
@@ -1346,6 +1347,12 @@ int App::hatchingPct(uint32_t nowMs) const {
 
 void App::updateHatching(uint32_t nowMs) {
   lastInputMs_ = nowMs;  // lit throughout
+  // Nothing shows his MEET preview from here on (no BACK out of hatching), so its memory goes to his
+  // clips: room for core 1 to help. A second in, once the screen has stopped drawing the last page.
+  if (!previewLetGo_ && nowMs - hatchStartMs_ >= kPreviewLetGoMs) {
+    previewLetGo_ = true;
+    d_.studio.releasePreview();
+  }
   const int pct = hatchingPct(nowMs);
   if (!hatchCracked_[0] && pct >= kFirstCrackPct) {
     hatchCracked_[0] = true;

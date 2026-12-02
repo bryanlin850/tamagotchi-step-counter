@@ -43,6 +43,9 @@ class CatStudio {
   LunaSprite previewSprite() const;
   uint32_t previewSerial() const { return previewSerial_.load(); }
   bool previewDone() const;
+  // His preview let go of, and the memory it held (about 0.6 MB) given back for the pack: once
+  // nothing can show it again (the hatching screen). The next preview() draws one afresh.
+  void releasePreview();
 
   void pack(const cp_cat& cat, int bow);
   // -1: no pack being drawn or waiting; else how far it has got, 0 to 100.
@@ -76,6 +79,8 @@ class CatStudio {
   };
   bool openRig();
   bool previewFrame(void (*yield)());
+  bool previewBuffers();  // under lock_
+  void freePreview();     // under lock_
   void runPack(void (*yield)());
   static int packProgress(void* ctx, int done, int total);
 
@@ -96,6 +101,8 @@ class CatStudio {
   Preview previews_[2];
   int shown_ = 0;          // the preview the app shows
   bool previewWanted_ = false;
+  bool previewDrawing_ = false;  // previewFrame() is painting into rgb_ and alpha_
+  bool releaseWanted_ = false;   // releasePreview() came while it was
   int previewNext_ = 0;    // its next frame to draw
   cp_cat previewCat_{};
   int bow_ = 0;

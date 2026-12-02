@@ -57,11 +57,37 @@ bool CatStudio::openRig() {
   if (idleClip_ < 0 || idleW_ <= 0 || idleH_ <= 0 || idleW_ > LUNA_SPRITE_MAX_STORED_W) return false;
   // Each row as runs of at most 128 indices, each run a byte longer.
   frameCap_ = static_cast<uint32_t>(idleH_) * static_cast<uint32_t>(idleW_ + (idleW_ + 127) / 128);
-  rgb_ = static_cast<uint8_t*>(malloc(static_cast<size_t>(idleW_) * idleH_ * 3));
-  alpha_ = static_cast<uint8_t*>(malloc(static_cast<size_t>(idleW_) * idleH_));
-  lookup_ = static_cast<uint8_t*>(malloc(65536));
-  for (Preview& p : previews_) p.data = static_cast<uint8_t*>(malloc(static_cast<size_t>(frameCap_) * idleFrames_));
+  return true;  // the preview's buffers are taken when one is drawn (previewBuffers())
+}
+
+// The preview's buffers, taken the first time one is drawn and again after releasePreview().
+bool CatStudio::previewBuffers() {
+  if (!rgb_) rgb_ = static_cast<uint8_t*>(malloc(static_cast<size_t>(idleW_) * idleH_ * 3));
+  if (!alpha_) alpha_ = static_cast<uint8_t*>(malloc(static_cast<size_t>(idleW_) * idleH_));
+  if (!lookup_) lookup_ = static_cast<uint8_t*>(malloc(65536));
+  for (Preview& p : previews_)
+    if (!p.data) p.data = static_cast<uint8_t*>(malloc(static_cast<size_t>(frameCap_) * idleFrames_));
   return rgb_ && alpha_ && lookup_ && previews_[0].data && previews_[1].data;
+}
+
+void CatStudio::freePreview() {
+  free(rgb_);
+  free(alpha_);
+  free(lookup_);
+  rgb_ = alpha_ = lookup_ = nullptr;
+  for (Preview& p : previews_) {
+    p.frames.store(0);
+    free(p.data);
+    p.data = nullptr;
+  }
+}
+
+void CatStudio::releasePreview() {
+  std::lock_guard<std::mutex> g(lock_);
+  previewWanted_ = false;
+  if (previewDrawing_) releaseWanted_ = true;  // previewFrame() lets go of it when done
+  else freePreview();
+  previewSerial_.fetch_add(1);
 }
 
 void CatStudio::preview(const cp_cat& cat, int bow) {
@@ -76,6 +102,7 @@ void CatStudio::preview(const cp_cat& cat, int bow) {
   p.colors = 1;  // index 0 is the see-through key
   p.palette[0] = 0;
   for (int& i : p.bowIndex) i = -1;
+  releaseWanted_ = false;
   previewCat_ = cat;
   memcpy(previewCat_.bow, kStandIn, sizeof(kStandIn));
   bow_ = bow;
@@ -221,15 +248,26 @@ bool CatStudio::previewFrame(void (*yield)()) {
   {
     std::lock_guard<std::mutex> g(lock_);
     if (!previewWanted_) return false;
+    if (!previewBuffers()) {  // short of memory: no preview, he shows as the egg
+      previewWanted_ = false;
+      return false;
+    }
     cat = previewCat_;
     frame = previewNext_;
     which = shown_;
     job = job_;
     if (frame == 0) memset(lookup_, 0, 65536);
+    previewDrawing_ = true;
   }
   const int err = cp_fit(rig_, idleClip_, frame, &cat, rgb_, alpha_);
   if (yield) yield();
   std::lock_guard<std::mutex> g(lock_);
+  previewDrawing_ = false;
+  if (releaseWanted_) {  // let go of while this frame was painted
+    releaseWanted_ = false;
+    freePreview();
+    return false;
+  }
   if (job != job_ || !previewWanted_) return false;  // another cat, or none, since
   Preview& p = previews_[which];
   if (err != 0) {

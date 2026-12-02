@@ -127,6 +127,7 @@ class App {
   static constexpr int kMinFeet = 3, kMaxFeet = 7;
   // HATCHING: the egg cracks with the drawing, and takes at least this long about it.
   static constexpr uint32_t kHatchMinMs = 4000;
+  static constexpr uint32_t kPreviewLetGoMs = 1000;  // into hatching, when the MEET preview is let go of
   static constexpr uint32_t kSetupRefreshMs = 100;  // MEET, while his frames come in
   // Games and finds.
   static constexpr uint32_t kGameFrameMs = 20;  // the game's view to the screen, at most this often
@@ -383,7 +384,8 @@ class App {
   uint8_t month_ = 1, day_ = 1, hour_ = 12, minute_ = 0;
   uint32_t hatchStartMs_ = 0;
   bool hatchCracked_[2] = {};       // HATCHING's two cracks have chimed
-  int shownHatchPct_ = -1;          // how far cracked HATCHING was last drawn
+  int shownHatchPct_ = -1;
+  bool previewLetGo_ = false;       // the MEET preview's memory given back, on this hatching          // how far cracked HATCHING was last drawn
   // His pack, in two slots used in turn: the one drawn now, and the one before it, kept until the
   // next swap in case the screen task is still drawing from it (a slot is never written while the
   // screens may be told to draw it). The drawn one's slot (-1: none).

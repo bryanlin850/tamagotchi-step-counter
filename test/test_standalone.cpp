@@ -842,3 +842,36 @@ TEST(a_helper_held_back_for_room_leaves_the_pack_the_same) {
   free(one);
   cp_rig_close(rig);
 }
+
+// Hatching lets go of his MEET preview (nothing shows it after the bow tie page, and there is no BACK
+// out of hatching), so its memory goes to his clips; a RESET EGG draws a new one at MEET.
+TEST(hatching_lets_go_of_the_meet_preview_and_the_next_egg_draws_another) {
+  fake::Storage s;
+  Egg e(s);
+  e.shake();
+  e.paint();
+  CHECK(e.ui.setup.cat.frame_count > 1);
+  e.tap(kRightX, kBarY);  // KEEP
+  e.tap(kRightX, kBarY);  // ARE YOU SURE? KEEP
+  e.tap(220, kBarY);    // NEXT: DAILY GOAL
+  e.tap(kLeftX, kBarY);  // BACK: the bow tie page, where he still plays
+  CHECK(e.ui.setup.page == SetupPage::Bow);
+  CHECK(e.ui.setup.cat.frame_count > 1);
+  e.tap(220, kBarY);  // NEXT: DAILY GOAL again
+  for (int i = 0; i < 6 && e.mode() != Mode::Hatching; i++) e.tap(kRightX, kBarY);
+  CHECK(e.mode() == Mode::Hatching);
+  CHECK(e.studio.previewSprite().frame_count > 0);  // not in the first second
+  e.tick(App::kPreviewLetGoMs + 100);
+  CHECK_EQ(e.studio.previewSprite().frame_count, 0);  // let go of
+  e.paint();
+  for (int i = 0; i < 60 && e.mode() == Mode::Hatching; i++) e.tick(100);
+  CHECK(e.app.hatched());
+  e.tap(200, kBarY);      // INFO
+  e.tap(kRightX, kBarY);  // RESET EGG
+  e.tap(kRightX, kBarY);  // RESET
+  CHECK(s.hatch.stage == HatchSave::Egg);
+  e.shake();
+  e.paint();
+  CHECK(e.mode() == Mode::Setup);
+  CHECK(e.ui.setup.cat.frame_count > 1);  // a new preview, drawn afresh
+}
