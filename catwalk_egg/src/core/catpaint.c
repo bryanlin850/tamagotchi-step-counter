@@ -2363,6 +2363,67 @@ int cp_pack_owes_later(const uint8_t* pack, size_t len) {
   return 1;
 }
 
+// CP_PACK_LATER, given a NOW pack already checked (kept: where its stand-ins start; sides_at: where
+// its other sides start): find and present drawn first, each into a buffer of its own, while the
+// only other pack is the NOW one he is shown in; then the whole pack made at its exact size from the
+// NOW pack's bytes and theirs. The same bytes as drawing them into it (1.0.7), with about 2 MB less
+// held while the biggest clip is drawn (1.0.7's 2 MB pack buffer: down to 767 KB free on the egg).
+static int pack_later(const cp_rig* rig, const cp_cat* shown, const int* idx, int total, cp_progress progress, void* ctx,
+                      const cp_helper* helper, const uint8_t* now, size_t now_len, size_t kept, size_t sides_at, int sided,
+                      uint8_t** out, size_t* len) {
+  const size_t table = 12;
+  buf clip[CP_LATER_CLIPS];
+  memset(clip, 0, sizeof(clip));
+  int err = 0, done = 0;
+  for (int j = 0; j < CP_LATER_CLIPS && !err; j++) {
+    const clip_ref* c = &rig->clips[idx[CP_PACK_CLIPS - CP_LATER_CLIPS + j]];
+    const size_t guess = (size_t)c->w * (size_t)c->h * (size_t)c->frame_count / 4 + 4096;  // grows if more
+    clip[j].p = malloc(guess);
+    clip[j].cap = clip[j].p ? guess : 0;
+    err = pack_clip(rig, idx[CP_PACK_CLIPS - CP_LATER_CLIPS + j], shown, &clip[j], NULL, NULL, progress, ctx, &done, total,
+                    helper);
+    if (!err && clip[j].bad) err = 1;
+  }
+  // Laid out as one go lays them: the clips before (header and table too), each later clip from a
+  // 4-byte boundary, then the other sides.
+  size_t whole = kept;
+  for (int j = 0; j < CP_LATER_CLIPS; j++) whole += (clip[j].len + 3) / 4 * 4;
+  if (sided) whole += now_len - sides_at;
+  buf b = {0};
+  if (!err) {
+    b.p = malloc(whole);
+    b.cap = whole;
+    if (!b.p) err = 1;
+  }
+  if (!err) {
+    put_bytes(&b, now, kept);
+    for (int j = 0; j < CP_LATER_CLIPS; j++) {
+      pad4(&b);
+      set32(&b, table + 4u * (size_t)(CP_PACK_CLIPS - CP_LATER_CLIPS + j), (uint32_t)b.len);
+      put_bytes(&b, clip[j].p, clip[j].len);
+    }
+    pad4(&b);
+    if (sided && !b.bad) {
+      // His other sides as the NOW pack has them, each place moved on by as much as the clips before.
+      const size_t sides = b.len;
+      put_bytes(&b, now + sides_at, now_len - sides_at);
+      for (int k = 0; k < CP_FAR_SIDE_CLIPS && !b.bad; k++) {
+        const size_t at = sides + 8u + 8u * (size_t)k + 4u;
+        set32(&b, at, (uint32_t)(get32(b.p + at) - sides_at + sides));
+      }
+    }
+  }
+  for (int j = 0; j < CP_LATER_CLIPS; j++) free(clip[j].p);
+  if (err || b.bad) {
+    free(b.p);
+    return err ? err : 1;
+  }
+  set32(&b, 8, (uint32_t)b.len);
+  *out = b.p;
+  *len = b.len;
+  return 0;
+}
+
 int cp_pack_staged(const cp_rig* rig, const cp_cat* cat, uint8_t** out, size_t* len, cp_progress progress, void* ctx,
                    const cp_helper* helper, int stage, const uint8_t* now, size_t now_len) {
   *out = NULL;
@@ -2398,6 +2459,8 @@ int cp_pack_staged(const cp_rig* rig, const cp_cat* cat, uint8_t** out, size_t* 
     if ((sides_at < now_len) != (sided != 0)) return 1;
     if (sided && now_len - sides_at < 8u + 8u * CP_FAR_SIDE_CLIPS) return 1;
   }
+  if (stage == CP_PACK_LATER)
+    return pack_later(rig, &shown, idx, total, progress, ctx, helper, now, now_len, kept, sides_at, sided, out, len);
   // Which frames of each mirrored clip only hold the one before: its other side's are the same.
   uint8_t* same = calloc((size_t)CP_FAR_SIDE_CLIPS * (size_t)(most > 0 ? most : 1), 1);
   if (!same) return 1;
@@ -2408,11 +2471,7 @@ int cp_pack_staged(const cp_rig* rig, const cp_cat* cat, uint8_t** out, size_t* 
   put32(&b, 0);  // the length, at the end
   for (int i = 0; i < CP_PACK_CLIPS; i++) put32(&b, 0);
   int err = 0;
-  if (stage == CP_PACK_LATER) {
-    put_bytes(&b, now + b.len, kept - b.len);  // the clips before, as they were
-    for (int i = 0; i < CP_PACK_CLIPS - CP_LATER_CLIPS; i++) set32(&b, table + 4u * (size_t)i, get32(now + table + 4u * (size_t)i));
-  }
-  for (int i = stage == CP_PACK_LATER ? CP_PACK_CLIPS - CP_LATER_CLIPS : 0; i < CP_PACK_CLIPS && !err && !b.bad; i++) {
+  for (int i = 0; i < CP_PACK_CLIPS && !err && !b.bad; i++) {
     uint8_t* mine = NULL;
     for (int k = 0; k < CP_FAR_SIDE_CLIPS; k++)
       if (cp_far_side_clips[k] == i) mine = same + (size_t)k * (size_t)most;
@@ -2430,15 +2489,7 @@ int cp_pack_staged(const cp_rig* rig, const cp_cat* cat, uint8_t** out, size_t* 
     }
   }
   pad4(&b);
-  if (sided && !err && !b.bad && stage == CP_PACK_LATER) {
-    // His other sides as the NOW pack has them, each place moved on by as much as the clips before.
-    const size_t sides = b.len;
-    put_bytes(&b, now + sides_at, now_len - sides_at);
-    for (int k = 0; k < CP_FAR_SIDE_CLIPS && !b.bad; k++) {
-      const size_t at = sides + 8u + 8u * (size_t)k + 4u;
-      set32(&b, at, (uint32_t)(get32(b.p + at) - sides_at + sides));
-    }
-  } else if (sided && !err && !b.bad) {
+  if (sided && !err && !b.bad) {
     // His other side in the clips the egg mirrors (cat_pack.h's "SIDE"): which clip and where.
     put_bytes(&b, "SIDE", 4);
     put16(&b, CP_FAR_SIDE_CLIPS);
