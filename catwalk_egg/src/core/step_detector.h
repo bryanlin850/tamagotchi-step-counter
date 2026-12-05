@@ -25,12 +25,27 @@
 // newest steps back (up to kMaxWaitingSteps) instead of dropping them, so a stumble or a knock costs
 // nothing once the walk finds its beat again, and the steps of a walk's first seconds count once the
 // beat is clear. Tuned on made-up drives and walks (test_steps.cpp); four real drives (8 and 9
-// November 2026, 414 to 547 steps each without it) count none with it.
+// November 2026, 414 to 547 steps each without it) count none with the beat alone (see below for
+// the sharp steps of a shop, which let a few through).
 //
 // The beat lags a walk at both ends, because it is checked on the last 6 s: a walk from a standstill
 // takes 15 to 20 steps to show it (so 20 can wait, not 14), and slowing down to stop fades it for
 // the last few steps (so a walk that was counting keeps up to kTailSteps that wait when it stops).
 // Bryan's marked walks of 9 November 2026 lost 8.5 % of their steps at those edges before this.
+//
+// Browsing a shop or pottering about at home never keeps a beat (Bryan, 28 November and 2 December
+// 2026: the egg showed about 5,200 against the Watch's 7,100 on a day at home, though a treadmill
+// walk matched it): a few steps, a turn, a stop, steps 0.4 to 0.8 s apart. Its beat reads about
+// 0.3, the same as a drive's, so the beat check dropped nearly all of it: 0 of the 82 steps he
+// counted in a shop. What a car can't do is step: each real step jolts the egg sharply (the second
+// difference of |a| averaged over kSharpS reads about 300 mg in the middle of a run in his shops
+// and on most of his walks, under 80 mg in nine runs out of ten on his four drives), and a leg
+// swinging tilts it (about 10 degrees from its average lie against 3 to 4 in a car). So a run may
+// also count when both hold (kSharpMg, kTiltDeg), beat or not; the entry steps and the 2 s pause
+// still apply. On the three shop visits of 28 to 30 November 2026 (data/2026-11-30) it counts 54,
+// 755 and 429 where the egg counted 0, 0 and 36; the four drives count 0 to 50 each (414 to 547
+// before the beat check), the cafe's three hours 555 (its four trips were 382 by hand; the rest is
+// around the trips and a few fidgets in the chair).
 //
 // The pace (stepGapSamples): the dog walks in step with her owner (Bryan, 10 November 2026), so the
 // detector keeps the last kPaceGaps gaps from one step to the next, never across a pause. A single
@@ -60,6 +75,11 @@ class StepDetector {
   // two steps long split in two, the mean of the middle half. 0 until kPaceMinGaps have come since
   // reset(). Every bump taken for a step counts, held back or not: a walk is a walk before it counts.
   float stepGapSamples() const;
+  // A cat egg's (setNeedsRhythm): how sharply the egg has been jolted lately, in mg (the second
+  // difference of |a|, root mean square over about kSharpS), and how far it has swung from its
+  // average lie, in degrees. 0 when the beat isn't checked.
+  float sharpness() const;
+  float tilt() const;
 
   static constexpr float kMinThresholdMg = 35.0f;  // the smallest bump that can be a step
   static constexpr float kThresholdShare = 0.45f;  // of the recent average step height
@@ -79,6 +99,11 @@ class StepDetector {
   static constexpr uint32_t kMaxWaitingSteps = 20;  // held back while the beat is unclear; older ones drop
   static constexpr uint32_t kTailSteps = 6;  // a counting walk's last steps, held back as it slows, still count
   static constexpr uint32_t kMaxWindow = 384;     // samples: 6 s at up to 64 Hz
+  static constexpr float kSharpS = 2.0f;          // how long sharpness() and tilt() average over
+  static constexpr float kSharpMg = 150.0f;       // sharp enough to be steps, not a road's bumps
+  static constexpr float kTiltDeg = 8.0f;         // and the egg tilting as a leg swings, as in no car
+  static constexpr float kTiltLowHz = 1.5f;       // the lie of the egg, smoothed to its swing
+  static constexpr float kLieS = 4.0f;            // and its average lie, that the swing is taken from
 
   static constexpr uint32_t kPaceGaps = 8;     // the pace is taken over this many gaps between steps
   static constexpr uint32_t kPaceMinGaps = 4;  // and is not known before this many
@@ -117,6 +142,16 @@ class StepDetector {
   uint32_t recentAt_ = 0;
   uint32_t recentFilled_ = 0;
   uint32_t steadySteps_ = 0;  // candidate steps in a row with the beat
+  // Sharpness and tilt (a cat egg's): the last two |a|, the mean square of the second difference,
+  // the egg's lie smoothed to its swing and averaged, and the mean square of the angle between them.
+  float sharpAlpha_;
+  float swingAlpha_;
+  float lieAlpha_;
+  float m1_ = 0, m2_ = 0;
+  float sharpSq_ = 0;
+  float swing_[3] = {};
+  float lie_[3] = {};
+  float tiltSq_ = 0;
   uint32_t gaps_[kPaceGaps] = {};  // samples from each step to the next, the newest at gapCount_ - 1
   uint32_t gapCount_ = 0;          // since reset(); the ring holds the last kPaceGaps
 };

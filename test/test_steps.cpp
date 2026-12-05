@@ -419,3 +419,55 @@ TEST(the_beat_is_clear_on_a_walk_and_not_on_a_drive) {
   for (const Sample& s : walk) dog.add(s.x, s.y, s.z);
   CHECK_EQ(dog.rhythm(), 0.0f);
 }
+
+// Browsing a shop: a few steps, a turn, a stop to look, the steps 0.4 to 0.8 s apart with no beat to
+// them, and the egg on the hip swinging some 10 degrees with each stride. The beat check alone
+// dropped nearly all of it (0 of the 82 steps Bryan counted in a shop, 28 November 2026); the steps
+// are sharp and the egg tilts with them, as no car's bumps are, so they count now.
+std::vector<Sample> browsing(float seconds, uint64_t seed, uint32_t* stepsOut, float swingDeg = 18, float hz = 31.25f) {
+  Rng r(seed);
+  const size_t n = static_cast<size_t>(seconds * hz);
+  std::vector<float> bumps(n, 0.0f), tilt(n, 0.0f);
+  uint32_t steps = 0;
+  float t = 2;
+  while (t < seconds - 6) {
+    int burst = 12 + static_cast<int>(r.uniform() * 12);  // a dozen steps or two to the next shelf
+    for (int k = 0; k < burst && t < seconds - 2; k++, steps++) {
+      float h = 350 * (1 + 0.2f * r.normal());
+      for (int i = static_cast<int>((t - 0.3f) * hz); i < (t + 0.8f) * hz; i++) {
+        if (i < 0 || i >= static_cast<int>(n)) continue;
+        float dt = i / hz - t;
+        bumps[i] += h * (1.3f * expf(-powf(dt / 0.02f, 2)) + 0.6f * expf(-powf((dt - 0.18f) / 0.07f, 2)) -
+                         0.5f * expf(-powf((dt - 0.38f) / 0.1f, 2)));  // a hard floor: a sharp heel strike
+      }
+      float gap = 0.4f + 0.4f * r.uniform();
+      for (int i = static_cast<int>(t * hz); i < (t + gap) * hz && i < static_cast<int>(n); i++)
+        tilt[i] = (k % 2 ? -swingDeg : swingDeg) * sinf(3.14159265f * (i / hz - t) / gap);
+      t += gap;
+    }
+    t += 3 + 3 * r.uniform();  // stop to look
+  }
+  std::vector<Sample> out;
+  for (size_t i = 0; i < n; i++) {
+    float a = tilt[i] * (3.14159265f / 180), g = 1000 + bumps[i];
+    out.push_back({4 * r.normal(), g * sinf(a) + 4 * r.normal(), g * cosf(a) + 4 * r.normal()});
+  }
+  *stepsOut = steps;
+  return out;
+}
+
+TEST(browsing_a_shop_counts_though_it_keeps_no_beat) {
+  for (uint64_t seed = 1; seed <= 4; seed++) {
+    uint32_t taken = 0;
+    std::vector<Sample> visit = browsing(300, seed, &taken);
+    uint32_t n = countAllDay(visit), before = countAllDay(visit, false);
+    if (n * 100 < taken * 80 || n > taken + 10)
+      fprintf(stderr, "  browsing %d: %u steps, %u taken, %u without the beat check\n", static_cast<int>(seed), n, taken, before);
+    CHECK(taken > 300);
+    CHECK(n * 100 >= taken * 80 && n <= taken + 10);
+    // The same jolts with the egg held still (sharp, but not swinging) still need the beat.
+    uint32_t held = countAllDay(browsing(300, seed, &taken, 0));
+    if (held * 10 > taken) fprintf(stderr, "  browsing %d, held still: %u steps\n", static_cast<int>(seed), held);
+    CHECK(held * 10 <= taken);
+  }
+}

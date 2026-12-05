@@ -49,7 +49,10 @@ StepDetector::StepDetector(float sampleHz)
       minGap_(samplesIn(kFastestStepS, sampleHz)),
       maxGap_(samplesIn(kSlowestStepS, sampleHz)),
       window_(atMost(samplesIn(kRhythmWindowS, sampleHz), kMaxWindow)),
-      longestLag_(atMost(samplesIn(kLongestBeatS, sampleHz), window_ / 2)) {}
+      longestLag_(atMost(samplesIn(kLongestBeatS, sampleHz), window_ / 2)),
+      sharpAlpha_(1.0f / (kSharpS * sampleHz)),
+      swingAlpha_(1.0f - expf(-2.0f * 3.14159265f * kTiltLowHz / sampleHz)),
+      lieAlpha_(1.0f / (kLieS * sampleHz)) {}
 
 void StepDetector::reset() {
   started_ = false;
@@ -57,6 +60,8 @@ void StepDetector::reset() {
   n_ = peakAt_ = lastStepAt_ = pending_ = steps_ = 0;
   above_ = anyStep_ = counting_ = countedThisRun_ = false;
   recentAt_ = recentFilled_ = steadySteps_ = gapCount_ = 0;
+  m1_ = m2_ = sharpSq_ = tiltSq_ = 0;
+  for (int i = 0; i < 3; i++) swing_[i] = lie_[i] = 0;
 }
 
 void StepDetector::add(float xMg, float yMg, float zMg) {
@@ -69,6 +74,28 @@ void StepDetector::add(float xMg, float yMg, float zMg) {
   smooth_ += ((m - base_) - smooth_) * smoothAlpha_;
   n_++;
   if (needsRhythm_) {
+    const float a[3] = {xMg, yMg, zMg};
+    if (n_ == 1) {
+      m1_ = m2_ = m;
+      for (int i = 0; i < 3; i++) swing_[i] = lie_[i] = a[i];
+    }
+    float d2 = m - 2 * m1_ + m2_;
+    m2_ = m1_;
+    m1_ = m;
+    sharpSq_ += (d2 * d2 - sharpSq_) * sharpAlpha_;
+    float dot = 0, ss = 0, ll = 0;
+    for (int i = 0; i < 3; i++) {
+      swing_[i] += (a[i] - swing_[i]) * swingAlpha_;
+      lie_[i] += (swing_[i] - lie_[i]) * lieAlpha_;
+      dot += swing_[i] * lie_[i];
+      ss += swing_[i] * swing_[i];
+      ll += lie_[i] * lie_[i];
+    }
+    float cosine = ss > 0 && ll > 0 ? dot / sqrtf(ss * ll) : 1;
+    if (cosine > 1) cosine = 1;
+    if (cosine < -1) cosine = -1;
+    float degrees = acosf(cosine) * (180.0f / 3.14159265f);
+    tiltSq_ += (degrees * degrees - tiltSq_) * sharpAlpha_;
     recent_[recentAt_] = recent_[recentAt_ + window_] = smooth_;
     if (++recentAt_ == window_) recentAt_ = 0;
     if (recentFilled_ < window_) recentFilled_++;
@@ -137,10 +164,16 @@ float StepDetector::stepGapSamples() const {
   return sum / (n - 2 * drop);
 }
 
-// Whether this step keeps the beat; true always for a dog's walk, which doesn't check it.
+float StepDetector::sharpness() const { return needsRhythm_ ? sqrtf(sharpSq_) : 0; }
+
+float StepDetector::tilt() const { return needsRhythm_ ? sqrtf(tiltSq_) : 0; }
+
+// Whether this step keeps the beat, or else is plainly a step (sharp, with the egg swinging); true
+// always for a dog's walk, which doesn't check it.
 bool StepDetector::steady() {
   if (!needsRhythm_) return true;
-  bool onBeat = rhythm() >= (counting_ ? kKeepRhythm : kStartRhythm);
+  bool stepping = sharpness() >= kSharpMg && tilt() >= kTiltDeg;
+  bool onBeat = stepping || rhythm() >= (counting_ ? kKeepRhythm : kStartRhythm);
   steadySteps_ = onBeat ? steadySteps_ + 1 : 0;
   return onBeat && (counting_ || steadySteps_ >= kSteadyStepsToStart);
 }
