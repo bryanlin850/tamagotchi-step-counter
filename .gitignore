@@ -1,4 +1,3 @@
 build/
-test/build/
 *.o
-catwalk_egg/build/
+with-the-app/catwalk_egg/secrets.h

@@ -3,7 +3,7 @@
 #   catwalk_egg.ino.bin, .bootloader.bin, .partitions.bin  the parts, for an update that keeps the cat
 #   egg.bin                                                 all of them in one image for offset 0x0
 #
-#   tools/build.sh            from the repository's top folder
+#   tools/build.sh            from the on-its-own folder, or anywhere
 #
 # Needs arduino-cli with the esp32 core and the two libraries (README.md, "Build it").
 set -euo pipefail

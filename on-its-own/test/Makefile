@@ -1,6 +1,6 @@
 # Host unit tests for the standalone egg's logic (../catwalk_egg/src/core). No board needed.
 #
-#   make -C standalone/test
+#   make -C test
 #
 # Set LUNA_SCREENS_DIR=<dir> to also write the screens the tests draw there as .ppm pictures.
 
