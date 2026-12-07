@@ -105,25 +105,21 @@ TEST(every_menu_and_care_screen_draws_every_pixel) {
   for (Pet p : {Pet::Dog, Pet::Cat}) {
     const std::string pet = p == Pet::Cat ? "cat" : "dog";
     const ScreenStyle st = style(p);
-    ScreenStyle drive = st;
-    drive.driveKey = p == Pet::Cat;
     cases.push_back({"menu-" + pet, [=] { return drawMenu(sampleMenu(MenuPage::Menu), st); }});
     cases.push_back({"reminders-" + pet, [=] { return drawMenu(sampleMenu(MenuPage::Reminders), st); }});
     cases.push_back({"reminder-food-" + pet, [=] { return drawMenu(reminderPage(Remind::Food, true, {480, 1080}, 1), st); }});
     cases.push_back({"reminder-off-" + pet, [=] { return drawMenu(reminderPage(Remind::Food, false, {480, 1080}, 0), st); }});
     cases.push_back({"reminder-empty-" + pet, [=] { return drawMenu(reminderPage(Remind::Food, false, {}, 0), st); }});
     cases.push_back({"care-" + pet, [=] { return drawCare(CareView{}, st); }});
-    cases.push_back({"feed-" + pet, [=] { return drawCare(CareView{CarePage::Feed, false, 0, true}, st, 600); }});
-    cases.push_back({"feed-empty-" + pet, [=] { return drawCare(CareView{CarePage::Feed, false, 0, false}, st, 600); }});
-    cases.push_back({"feed-half-" + pet, [=] { return drawCare(CareView{CarePage::Feed, false, 0, false, 50}, st, 600); }});
+    cases.push_back({"feed-" + pet, [=] { return drawCare(CareView{CarePage::Feed, 0, true}, st, 600); }});
+    cases.push_back({"feed-empty-" + pet, [=] { return drawCare(CareView{CarePage::Feed, 0, false}, st, 600); }});
+    cases.push_back({"feed-half-" + pet, [=] { return drawCare(CareView{CarePage::Feed, 0, false, 50}, st, 600); }});
     if (p == Pet::Cat) {
       cases.push_back({"goal-cat", [=] { return drawMenu(sampleMenu(MenuPage::Goal), st); }});
       cases.push_back({"reminder-litter-cat", [=] { return drawMenu(reminderPage(Remind::Litter, true, {1200}, 0), st); }});
-      cases.push_back({"care-cat-drive", [=] { return drawCare(CareView{}, drive); }});
-      cases.push_back({"care-cat-driving", [=] { return drawCare(CareView{CarePage::Care, true, 0, false}, drive); }});
-      cases.push_back({"litter-cat", [=] { return drawCare(CareView{CarePage::Litter, false, 0b111, false}, st); }});
-      cases.push_back({"litter-one-left-cat", [=] { return drawCare(CareView{CarePage::Litter, false, 0b010, false}, st); }});
-      cases.push_back({"litter-done-cat", [=] { return drawCare(CareView{CarePage::Litter, false, 0, true}, st, 600); }});
+      cases.push_back({"litter-cat", [=] { return drawCare(CareView{CarePage::Litter, 0b111, false}, st); }});
+      cases.push_back({"litter-one-left-cat", [=] { return drawCare(CareView{CarePage::Litter, 0b010, false}, st); }});
+      cases.push_back({"litter-done-cat", [=] { return drawCare(CareView{CarePage::Litter, 0, true}, st, 600); }});
     } else {
       cases.push_back({"reminder-walk-dog", [=] {
                          return drawMenu(reminderPage(Remind::Walk, true, {660, 1140, 1320}, 2), st);
@@ -196,15 +192,15 @@ TEST(the_reminder_page_shows_the_chosen_time_and_its_switch) {
 
 TEST(clean_litter_shows_each_clump_left_then_the_happy_cat) {
   const ScreenStyle st = style(Pet::Cat);
-  Frame all = drawCare(CareView{CarePage::Litter, false, 0b111, false}, st);
-  Frame two = drawCare(CareView{CarePage::Litter, false, 0b101, false}, st);
+  Frame all = drawCare(CareView{CarePage::Litter, 0b111, false}, st);
+  Frame two = drawCare(CareView{CarePage::Litter, 0b101, false}, st);
   CHECK(differing(all, two, 80, kLitterTop, 160, kBarTop) > 0);  // the middle clump went
   CHECK_EQ(differing(all, two, 0, kLitterTop, 80, kBarTop), 0);
   CHECK_EQ(differing(all, two, 160, kLitterTop, 240, kBarTop), 0);
   ScreenModel m;
-  m.showCare(CareView{CarePage::Litter, false, 0, true}, 100);
+  m.showCare(CareView{CarePage::Litter, 0, true}, 100);
   CHECK_EQ(m.state().careDoneMs, 100u);
-  m.showCare(CareView{CarePage::Litter, false, 0, true}, 900);  // drawn again: still from 100
+  m.showCare(CareView{CarePage::Litter, 0, true}, 900);  // drawn again: still from 100
   CHECK_EQ(m.state().careDoneMs, 100u);
   Frame done;
   uint32_t next = drawScreen(done.c, m.state(), st, 600);
@@ -214,7 +210,7 @@ TEST(clean_litter_shows_each_clump_left_then_the_happy_cat) {
 TEST(feed_plays_the_happy_clip) {
   for (Pet p : {Pet::Dog, Pet::Cat}) {
     ScreenModel m;
-    m.showCare(CareView{CarePage::Feed, false, 0, true}, 0);
+    m.showCare(CareView{CarePage::Feed, 0, true}, 0);
     Frame a, b;
     uint32_t next = drawScreen(a.c, m.state(), style(p), 0);
     CHECK(next > 0 && next < 1000);
@@ -232,24 +228,24 @@ TEST(each_shake_drops_kibble_from_above_the_screen_into_the_bowl) {
       if (next) *next = n;
       return f;
     };
-    Frame empty = drawCare(CareView{CarePage::Feed, false, 0, false}, st, 600);
-    Frame half = drawCare(CareView{CarePage::Feed, false, 0, false, 50}, st, 600);
+    Frame empty = drawCare(CareView{CarePage::Feed, 0, false}, st, 600);
+    Frame half = drawCare(CareView{CarePage::Feed, 0, false, 50}, st, 600);
     CHECK(differing(empty, half, 0, kBarTop / 2, kScreenW, kBarTop) > 0);  // a bigger heap
     CHECK(differing(empty, half, 0, kBarTop, kScreenW, kScreenH) == 0);   // the same BACK
     // A shake at 1 s: a handful falls from off the top of the screen, then the heap grows.
     ScreenModel m, already;  // drawn at the same times, so the pet's clip matches
-    m.showCare(CareView{CarePage::Feed, false, 0, false}, 0);
-    m.showCare(CareView{CarePage::Feed, false, 0, false, 50}, 1000);
-    m.showCare(CareView{CarePage::Feed, false, 0, false, 50}, 1050);  // no new shake
+    m.showCare(CareView{CarePage::Feed, 0, false}, 0);
+    m.showCare(CareView{CarePage::Feed, 0, false, 50}, 1000);
+    m.showCare(CareView{CarePage::Feed, 0, false, 50}, 1050);  // no new shake
     CHECK_EQ(m.state().dropCount, 1u);
-    already.showCare(CareView{CarePage::Feed, false, 0, false, 50}, 0);  // half full from the start
+    already.showCare(CareView{CarePage::Feed, 0, false, 50}, 0);  // half full from the start
     CHECK(differing(draw(m, 1020), draw(already, 1020), 0, 0, kScreenW, 100) == 0);  // still above the screen
     uint32_t next = 0;
     Frame falling = draw(m, 1150, &next);
     CHECK(next > 0 && next <= 30);
     CHECK(differing(falling, draw(already, 1150), 0, 0, kScreenW, 40) > 0);  // high up
     ScreenModel none;
-    none.showCare(CareView{CarePage::Feed, false, 0, false}, 0);
+    none.showCare(CareView{CarePage::Feed, 0, false}, 0);
     CHECK(differing(falling, draw(none, 1150), 0, 150, kScreenW, kBarTop) == 0);  // the bowl: nothing in yet
     CHECK(differing(draw(m, 2000), draw(already, 2000)) == 0);  // all in
   }
@@ -259,9 +255,9 @@ TEST(the_pet_eats_once_the_last_kibble_is_in) {
   for (Pet p : {Pet::Dog, Pet::Cat}) {
     const ScreenStyle st = style(p);
     ScreenModel m, filling;
-    m.showCare(CareView{CarePage::Feed, false, 0, false, 90}, 0);
-    m.showCare(CareView{CarePage::Feed, false, 0, true, 100}, 1000);  // the shake that fills it
-    filling.showCare(CareView{CarePage::Feed, false, 0, false, 90}, 0);
+    m.showCare(CareView{CarePage::Feed, 0, false, 90}, 0);
+    m.showCare(CareView{CarePage::Feed, 0, true, 100}, 1000);  // the shake that fills it
+    filling.showCare(CareView{CarePage::Feed, 0, false, 90}, 0);
     Frame a, b, c2, d;
     drawScreen(a.c, m.state(), st, 1100);
     drawScreen(b.c, filling.state(), st, 1100);
@@ -277,11 +273,8 @@ TEST(care_tiles_follow_the_pet_and_the_build) {
   CHECK(tileAt(Bar::CareDog, 0) == Key::Feed);
   CHECK(tileAt(Bar::CareDog, 1) == Key::Fetch);
   CHECK(tileAt(Bar::CareCat, 1) == Key::Litter);
-  CHECK(tileAt(Bar::CareCatDrive, 4) == Key::Drive);
   CHECK(keyAt(Bar::CareCat, 180, 30) == Key::Litter);
   CHECK(keyAt(Bar::CareCat, 60, 150) == Key::Fetch);
-  CHECK(keyAt(Bar::CareCatDrive, 60, 166) == Key::Drive);
-  CHECK(keyAt(Bar::CareCatDrive, 180, 166) == Key::None);
   CHECK(keyAt(Bar::CareDog, 30, 250) == Key::Back);
   CHECK(keyAt(Bar::Feed, 120, 100) == Key::Back);  // a tap anywhere ends it
   CHECK(keyAt(Bar::FeedShake, 120, 100) == Key::None);  // filling: only BACK
@@ -290,17 +283,6 @@ TEST(care_tiles_follow_the_pet_and_the_build) {
   CHECK(keyAt(Bar::Litter, 120, 150) == Key::Clump2);
   CHECK(keyAt(Bar::Litter, 239, 199) == Key::Clump3);
   CHECK(keyAt(Bar::Litter, 120, kLitterTop - 1) == Key::None);
-  Frame driving = drawCare(CareView{CarePage::Care, true, 0, false}, [] {
-    ScreenStyle st = style(Pet::Cat);
-    st.driveKey = true;
-    return st;
-  }());
-  Frame parked = drawCare(CareView{}, [] {
-    ScreenStyle st = style(Pet::Cat);
-    st.driveKey = true;
-    return st;
-  }());
-  CHECK(differing(driving, parked, 0, 133, 120, kBarTop) > 0);  // DRIVE says STOP
 }
 
 TEST(menu_keys_follow_the_layout) {

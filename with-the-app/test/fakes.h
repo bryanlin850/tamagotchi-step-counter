@@ -62,25 +62,12 @@ class Steps : public luna::StepCounter {
   }
   void startAllDay() override {
     running = allDay = true;
-    count = oldCount = 0;
+    count = 0;
     shaking = shakeOnly = false;
   }
   uint32_t steps() override { return count; }
   void stopWalk() override { running = allDay = shaking = shakeOnly = false; }
   uint32_t stepMs() override { return pace; }
-  // A drive-log build's: the count without the beat check, and the recording.
-  uint32_t stepsWithoutBeat() override { return oldCount; }
-  void startRecording(uint32_t number, uint32_t startUtc) override {
-    recording = true;
-    recordNumber = number;
-    recordStartUtc = startUtc;
-    samples = 0;
-  }
-  uint32_t recordedSamples() override { return samples; }
-  uint32_t stopRecording() override {
-    recording = false;
-    return samples;
-  }
   // FEED: as the egg does it, the accelerometer goes on for the shakes if it was off.
   void startShakes() override {
     shaking = true;
@@ -102,9 +89,6 @@ class Steps : public luna::StepCounter {
   bool allDay = false;  // started with the person's settings
   uint32_t count = 0;
   uint32_t pace = 0;  // stepMs()
-  uint32_t oldCount = 0;
-  bool recording = false;
-  uint32_t recordNumber = 0, recordStartUtc = 0, samples = 0;
 };
 
 // Keeps the queue as the serialized blob, so every test also exercises the flash format.
@@ -184,13 +168,6 @@ class Storage : public luna::Storage {
     logBlob.resize(log.serializeLog(logBlob.data(), logBlob.size()));
     logSaves++;
     return saveStepToday(log);
-  }
-  bool loadDriveLog(luna::DriveLog& log) override { return !driveBlob.empty() && log.deserialize(driveBlob.data(), driveBlob.size()); }
-  bool saveDriveLog(const luna::DriveLog& log) override {
-    driveBlob.resize(luna::DriveLog::kBlobBytes);
-    driveBlob.resize(log.serialize(driveBlob.data(), driveBlob.size()));
-    driveSaves++;
-    return true;
   }
   bool loadCare(luna::CareState& care) override { return !careBlob.empty() && care.deserialize(careBlob.data(), careBlob.size()); }
   bool saveCare(const luna::CareState& care) override {
@@ -305,7 +282,7 @@ class Storage : public luna::Storage {
   std::vector<uint8_t> networksBlob;
   std::string token;
   uint32_t seedMark = 0;
-  std::vector<uint8_t> todayBlob, logBlob, driveBlob, careBlob, findsBlob, toysBlob, otaBlob;
+  std::vector<uint8_t> todayBlob, logBlob, careBlob, findsBlob, toysBlob, otaBlob;
   int careSaves = 0, findsSaves = 0, toysSaves = 0, otaSaves = 0;
   std::string catPack;
   uint8_t catHeld[luna::kSha256Bytes] = {};  // the kept pack's hash, as it was saved
@@ -316,7 +293,7 @@ class Storage : public luna::Storage {
   bool fatFull = false;
   int catPackSaves = 0, catPackRemoves = 0, catWantSaves = 0;
   std::function<void()> onCatPackSave;  // as a save starts: what was on screen then, say
-  int queueSaves = 0, configSaves = 0, networkSaves = 0, tokenSaves = 0, todaySaves = 0, logSaves = 0, driveSaves = 0;
+  int queueSaves = 0, configSaves = 0, networkSaves = 0, tokenSaves = 0, todaySaves = 0, logSaves = 0;
 };
 
 class Network : public luna::Network {

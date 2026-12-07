@@ -1,8 +1,8 @@
 # The egg's flash (16 MB): two 6 MB app slots for updates over Wi-Fi (docs/ota.md): the egg runs
 # from one while an update downloads into the other. NVS and otadata are where the 3MB APP/9.9MB
 # FATFS scheme has them, so the pairing, networks and steps survive the change; the FAT partition
-# (drive recordings, art packs) is smaller and moved, so the one USB flash onto this table erases it
-# first (tools/ota/release.sh prints the commands).
+# (art packs) is smaller and moved, so the one USB flash onto this table erases it first
+# (tools/ota/release.sh prints the commands).
 # Name,   Type, SubType, Offset,  Size, Flags
 nvs,      data, nvs,     0x9000,  0x5000,
 otadata,  data, ota,     0xe000,  0x2000,

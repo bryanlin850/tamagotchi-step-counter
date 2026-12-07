@@ -178,13 +178,13 @@ TEST(only_an_https_link_is_kept) {
 TEST(the_request_reports_the_build_and_any_failed_install) {
   OtaReport ota;
   ota.build = 300;
-  ota.variant = "drive-log";
+  ota.variant = "battery-stress";
   ota.slotBytes = 3145728;
   IngestRequest req{"dogtama-7f3a", "0.3.0", 80, nullptr, 0};
   req.ota = &ota;
   std::string body;
   buildIngestBody(req, body);
-  CHECK(body.find(R"("ota":{"build":300,"variant":"drive-log","slot":3145728})") != std::string::npos);
+  CHECK(body.find(R"("ota":{"build":300,"variant":"battery-stress","slot":3145728})") != std::string::npos);
 
   ota.install = true;
   ota.failedBuild = 412;

@@ -37,8 +37,6 @@ class NvsStorage : public luna::Storage {
   bool loadStepLog(luna::StepLog& log) override;
   bool saveStepToday(const luna::StepLog& log) override;
   bool saveStepLog(const luna::StepLog& log) override;
-  bool loadDriveLog(luna::DriveLog& log) override;
-  bool saveDriveLog(const luna::DriveLog& log) override;
   bool loadCare(luna::CareState& care) override;
   bool saveCare(const luna::CareState& care) override;
   bool loadFinds(luna::FindLog& log) override;

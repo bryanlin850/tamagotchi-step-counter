@@ -52,12 +52,6 @@ struct IdleView {
   int32_t fedAtS = -1;  // local seconds since midnight when today's goal was met; -1 = not known
   bool charging = false;  // on the charger (battery.h): a bolt, not batteryPct, which reads high
   bool chargeMe = false;  // the cat says CHARGE ME! (App: kLowBatteryPct down, until 18 %)
-  // A drive-log build's (drive_log.h): a drive marked with the DRIVE key, going on or just ended.
-  bool driving = false;
-  bool driveDone = false;   // just ended: its numbers take the touch bar for a few seconds
-  uint32_t driveS = 0;      // how long it has gone on, or went on
-  uint32_t driveSteps = 0;  // counted meanwhile, and what the counter without the beat check counted
-  uint32_t driveOldSteps = 0;
   // An update is ready (ota.h): UPDATE READY across the top, or minimised to a dot on MENU.
   UpdateNotice update = UpdateNotice::None;
   // Reminders that came and nothing has checked off yet (rings.h), a bit for each Remind: a bubble
@@ -210,7 +204,7 @@ struct MenuView {
 };
 
 // CARE (the home bar's middle key) and what it starts: FEED and, for a cat, CLEAN LITTER, which
-// check a reminder off, and FETCH and PLAY (game.h). A drive-log build's cat has DRIVE here too.
+// check a reminder off, and FETCH and PLAY (game.h).
 enum class CarePage : uint8_t { Care, Feed, Litter };
 // A reminder ringing (rings.h): the pet asks for it, with its sound, on a screen of its own. FEED
 // or CLEAN from there checks it off; LATER (or a press) leaves it waiting, with a bubble on the
@@ -221,7 +215,6 @@ struct RingView {
 };
 struct CareView {
   CarePage page = CarePage::Care;
-  bool driving = false;  // a drive-log build's: DRIVE says STOP
   // CLEAN LITTER: the clumps still in the box (bit i is clump i), then the happy ending once none are.
   uint8_t clumps = 0;
   bool done = false;
@@ -276,8 +269,6 @@ struct ScreenStyle {
   // The home screen's tags by the two side buttons say what each does (WALK or MENU, and SYNC)
   // instead of naming it, BOOT and PWR.
   bool buttonActions = false;
-  // A drive-log build's cat: CARE has a DRIVE key (STOP during a drive).
-  bool driveKey = false;
 };
 
 // The touch bar along the bottom of the screen, from kBarTop down: MENU, CARE and INFO on the idle
@@ -293,7 +284,7 @@ struct ScreenStyle {
 // while the screen is lit. A new key goes last, with its name in SerialUi::keyPressed
 // (src/hw/serial_ui.cpp) and that file's static_assert moved to it.
 enum class Key {
-  None, Stats, Pet, Info, Back, Page, SyncNow, Units, Pair, Cancel, Drive,
+  None, Stats, Pet, Info, Back, Page, SyncNow, Units, Pair, Cancel,
   Menu, Care, Reminders, Goal, Sound, Treasures, Feed, Litter, Fetch, Play,
   RemindWalk, RemindFood, RemindLitter, Toggle, Minus, Plus, PrevTime, NextTime, AddTime, RemoveTime,
   Clump1, Clump2, Clump3,
@@ -305,7 +296,8 @@ enum class Key {
 };
 enum class Bar {
   None, Home, Stats, Info, Setup,
-  MenuDog, MenuCat, CareDog, CareCat, CareCatDrive, RemindersDog, RemindersCat, Reminder, Goal, Feed, Litter,
+  MenuDog, MenuCat, CareDog, CareCat,
+  RemindersDog, RemindersCat, Reminder, Goal, Feed, Litter,
   Game, Find, Treasures,  // a game's BACK in the corner, a find's card (all of it), TREASURES' BACK
   GameToys, Toys,         // a game with TOYS in the other corner, and the TOYS page's BACK
   HomeBanner, Update, Updating, UpdateOk,
@@ -318,8 +310,7 @@ enum class Bar {
 constexpr int kScreenW = 240, kScreenH = 280;
 constexpr int kBarTop = 200;
 constexpr int kPairTop = 44, kPairBottom = 114;
-// MENU's and CARE's tiles, two across; CARE has a third row for a drive-log build's DRIVE, and the
-// cat's MENU a fourth for UPDATE.
+// MENU's and CARE's tiles, two across; the cat's MENU has a fourth row for UPDATE.
 constexpr int kMenuRows = 3, kCareRows = 2;
 // The home screen's UPDATE READY banner: a tap from here down to kBannerBottom opens UPDATE.
 constexpr int kBannerTop = 22, kBannerBottom = 60;
@@ -337,7 +328,6 @@ constexpr uint32_t kFedShowMs = 7000;        // FED! when the goal is reached, t
 constexpr uint32_t kGainShowMs = 4000;       // +1 by the cat after his care, and "already" on the ground line
 constexpr uint32_t kGainBlinkMs = 1600;      // the new block blinks this long first, kGainBlinkStepMs on and off
 constexpr uint32_t kGainBlinkStepMs = 200;
-constexpr uint32_t kDriveDoneMs = 10000;     // a drive-log build's: a drive's numbers once it ends
 constexpr int kLowBatteryPct = 15;           // the cat says CHARGE ME! at this or under
 // A game's BACK, in the bottom left corner, and TOYS in the bottom right (the rest is the field):
 // pills 4 px in from the sides, high enough to clear the panel's rounded corners. A tap counts a
@@ -372,8 +362,8 @@ inline int pickerPages(int toys) { return toys <= kPickerPerPage ? 1 : (toys + k
 inline int treasurePages(int places) {
   return places <= kTreasuresPerPage ? 1 : (places + kTreasuresPerPage - 1) / kTreasuresPerPage;
 }
-// MENU's and CARE's tiles (Bar::MenuDog to Bar::CareCatDrive), two across, left to right and top to
-// bottom; Key::None leaves a place empty. How many rows the bar's grid has (0 for other bars), and
+// MENU's and CARE's tiles, two across, left to right and top to bottom; Key::None leaves a place
+// empty. How many rows the bar's grid has (0 for other bars), and
 // the tile at place i, from 0 to 2 * rows - 1.
 int tileRows(Bar bar);
 Key tileAt(Bar bar, int i);

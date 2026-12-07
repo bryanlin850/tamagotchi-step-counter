@@ -9,7 +9,6 @@ const Key kMenuCat[] = {Key::Stats, Key::Reminders, Key::Goal, Key::Units, Key::
                         Key::None};
 const Key kCareDog[] = {Key::Feed, Key::Fetch, Key::Play, Key::None};
 const Key kCareCat[] = {Key::Feed, Key::Litter, Key::Fetch, Key::Play};
-const Key kCareCatDrive[] = {Key::Feed, Key::Litter, Key::Fetch, Key::Play, Key::Drive, Key::None};
 
 const Key* tiles(Bar bar, int& n) {
   switch (bar) {
@@ -17,7 +16,6 @@ const Key* tiles(Bar bar, int& n) {
     case Bar::MenuCat: n = 8; return kMenuCat;
     case Bar::CareDog: n = 4; return kCareDog;
     case Bar::CareCat: n = 4; return kCareCat;
-    case Bar::CareCatDrive: n = 6; return kCareCatDrive;
     default: n = 0; return nullptr;
   }
 }

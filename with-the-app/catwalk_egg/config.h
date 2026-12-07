@@ -68,14 +68,6 @@ constexpr int LCD_SPI_HZ = 40000000;
 #define SLEEP_WHILE_WALKING 1
 #endif
 
-// A build for finding out how many steps a cat egg counts on drives (src/core/drive_log.h): a DRIVE
-// key on the home screen marks each drive, the accelerometer is recorded while one goes on, and the
-// "drives", "dump" and "forget drives" serial commands read them out over USB
-// (tools/drive-log/fetch_drives.py). Build with
-//   --build-property "compiler.cpp.extra_flags=-DDRIVE_LOG=1"
-#ifndef DRIVE_LOG
-#define DRIVE_LOG 0
-#endif
 
 // A build for testing updates over Wi-Fi on a plugged-in egg (docs/ota-testing.md): USB serial takes
 // the commands in src/core/test_hook.h, and the backend offers it only "test" releases, which
@@ -112,11 +104,12 @@ constexpr int LCD_SPI_HZ = 40000000;
 #define BATTERY_STRESS 0
 #endif
 
-// Which builds the backend offers this one: a drive-log build only ever gets drive-log builds.
+// The builds whose USB serial takes commands (lunagotchi.ino's runCommand).
+#define SERIAL_COMMANDS (OTA_TEST || SCREEN_TEST)
+
+// Which builds the backend offers this one: each kind only ever gets its own.
 #if OTA_TEST
 #define FIRMWARE_VARIANT "test"
-#elif DRIVE_LOG
-#define FIRMWARE_VARIANT "drive-log"
 #elif BATTERY_STRESS
 #define FIRMWARE_VARIANT "battery-stress"
 #else

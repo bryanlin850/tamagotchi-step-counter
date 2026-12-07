@@ -40,10 +40,6 @@
 // back to this one. An egg flashed over USB with the old one-slot table needs one USB flash of
 // partitions.csv's two slots first.
 //
-// DRIVE_LOG=1 (config.h) makes the drive-log build: a cat egg's DRIVE key marks drives, and USB
-// serial takes three commands, a line each: "drives" lists them, "dump" (or "dump 3") sends their
-// recordings, "forget drives" deletes them all. tools/drive-log/fetch_drives.py sends them.
-//
 // OTA_TEST=1 makes a test build for updates over Wi-Fi (docs/ota-testing.md): USB serial takes the
 // update test hook's commands (src/core/test_hook.h), so tools/ota/test_run.py can read the update's
 // state, press the screen's keys, cut Wi-Fi, set the battery and take screenshots. Never a release.
@@ -65,7 +61,6 @@
 #include "src/hw/board.h"
 #include "src/hw/firmware_slot.h"
 #include "src/hw/imu_steps.h"
-#include "src/hw/motion_recorder.h"
 #include "src/hw/nvs_storage.h"
 #include "src/hw/rtc_clock.h"
 #include "src/hw/screen_ui.h"
@@ -117,14 +112,11 @@ static char deviceId[luna::kDeviceIdMax];
 static char staMac[luna::kMacTextMax];  // for luna-info
 static luna::App app(luna::AppDeps{rtcClock, imuSteps, storage, appNet, bleSetup, board, ui, &slot},
                      luna::Identity{deviceId, FIRMWARE_VERSION, {kSeedNetworks, kSeedNetworkCount, kSeedToken}, staMac,
-                                    DRIVE_LOG != 0, kBuild, FIRMWARE_VARIANT, BATTERY_STRESS != 0});
+                                    kBuild, FIRMWARE_VARIANT, BATTERY_STRESS != 0});
 
 // A new build starts on probation, and the app decides whether it stays (EspFirmwareSlot): the
 // core's own check at start-up, which would confirm it before anything ran, is left out.
 extern "C" bool verifyRollbackLater() { return true; }
-#if DRIVE_LOG
-static MotionRecorder recorder;
-#endif
 
 static void chooseDeviceId() {
   uint8_t sta[6];
@@ -218,11 +210,6 @@ void setup() {
   Wire.setClock(400000);  // empties the IMU's FIFO well within one sample period
   bool nvsOk = storage.begin();
   chooseDeviceId();
-#if DRIVE_LOG
-  bool fatOk = recorder.begin();  // before the app, which may end a drive a restart cut off
-  imuSteps.keepCountWithoutBeat();
-  imuSteps.setRecorder(&recorder);
-#endif
 
   Serial.printf("\n=== Lunagotchi " FIRMWARE_VERSION " (build %lu, %s) ===\n", static_cast<unsigned long>(kBuild),
                 FIRMWARE_VARIANT);
@@ -282,58 +269,8 @@ void setup() {
 #if SCREEN_TEST
   Serial.println("SCREEN TEST BUILD. Commands: gap off, gap on.");
 #endif
-#if DRIVE_LOG
-  Serial.printf("DRIVE LOG BUILD: %u drive(s) marked, recordings %s (%lu KB free). Commands: drives, dump, forget drives.\n",
-                static_cast<unsigned>(app.drives().size()), fatOk ? "ok" : "CANNOT BE SAVED, the FAT partition did not mount",
-                static_cast<unsigned long>(recorder.freeBytes() / 1024));
-#endif
 }
 
-#if DRIVE_LOG
-// "drives": a CSV of the marked drives between DRIVES BEGIN and DRIVES DONE.
-static void listDrives() {
-  const luna::DriveLog& log = app.drives();
-  Serial.printf("DRIVES BEGIN %s\n", deviceId);
-  Serial.println("number,start_utc,seconds,steps,old_steps,samples,file_bytes,open");
-  for (size_t i = 0; i < log.size(); i++) {
-    const luna::Drive& d = log.at(i);
-    bool open = log.open() && i + 1 == log.size();
-    Serial.printf("%lu,%lu,%lu,%lu,%lu,%lu,%lu,%d\n", static_cast<unsigned long>(d.number),
-                  static_cast<unsigned long>(d.startUtc), static_cast<unsigned long>(d.seconds),
-                  static_cast<unsigned long>(d.steps), static_cast<unsigned long>(d.oldSteps),
-                  static_cast<unsigned long>(d.samples), static_cast<unsigned long>(recorder.fileBytes(d.number)), open ? 1 : 0);
-  }
-  Serial.printf("DRIVES DONE %u %lu\n", static_cast<unsigned>(log.size()), static_cast<unsigned long>(recorder.freeBytes()));
-}
-
-// True when `line` was one of the drive-log commands.
-static bool driveCommand(const char* line) {
-  unsigned long only = 0;
-  if (strcmp(line, "drives") == 0) {
-    listDrives();
-  } else if (strcmp(line, "dump") == 0 || sscanf(line, "dump %lu", &only) == 1) {
-    if (app.drives().open()) {
-      Serial.println("DUMP FAILED a drive is going on: STOP it first");
-      return true;
-    }
-    Serial.setTxTimeoutMs(2000);  // wait for the computer rather than drop what it hasn't read yet
-    recorder.dump(Serial, only);
-    Serial.flush();
-    Serial.setTxTimeoutMs(0);
-  } else if (strcmp(line, "forget drives") == 0) {
-    if (!app.forgetDrives()) {
-      Serial.println("FORGET FAILED a drive is going on: STOP it first");
-      return true;
-    }
-    Serial.printf("FORGOT drives, %lu recording(s) deleted, %lu KB free\n", static_cast<unsigned long>(recorder.eraseAll()),
-                  static_cast<unsigned long>(recorder.freeBytes() / 1024));
-  } else {
-    return false;
-  }
-  return true;
-}
-
-#endif
 
 #if OTA_TEST
 // "screen": the screen drawn fresh, 4 rows (1920 bytes) a line, then a checksum of the pixels.
@@ -434,16 +371,13 @@ static bool screenCommand(const char* line) {
 }
 #endif
 
-#if DRIVE_LOG || OTA_TEST || SCREEN_TEST
+#if SERIAL_COMMANDS
 static void runCommand(const char* line) {
 #if SCREEN_TEST
   if (screenCommand(line)) return;
 #endif
 #if OTA_TEST
   if (hookCommand(line)) return;
-#endif
-#if DRIVE_LOG
-  if (driveCommand(line)) return;
 #endif
   if (line[0]) Serial.printf("Unknown command \"%s\".\n", line);
 }
@@ -516,10 +450,7 @@ void loop() {
   app.update(millis(), in);
   logCharge();
   logWalkTiming(onComputer);
-#if DRIVE_LOG
-  recorder.flush();  // what the IMU recorded meanwhile, to flash
-#endif
-#if DRIVE_LOG || OTA_TEST || SCREEN_TEST
+#if SERIAL_COMMANDS
   readCommands();
 #endif
 #if SCREEN_TEST

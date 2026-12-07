@@ -18,7 +18,7 @@ namespace {
 constexpr uint16_t hm(int h, int m = 0) { return static_cast<uint16_t>(h * 60 + m); }
 
 // Where to tap: a dog's MENU tiles are 120 x 66 (three rows), a cat's 120 x 50 (four), CARE's
-// 120 x 100 (two rows; three with DRIVE), the bar starts at y 200.
+// 120 x 100 (two rows), the bar starts at y 200.
 struct At {
   int x, y;
 };

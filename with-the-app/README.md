@@ -152,7 +152,7 @@ privacy policy is at https://techbryan.com/catwalk/app-privacy.
   aren't in this copy.
 - This is a copy of the firmware as I develop it. Some comments point at notes and tools (`docs/`,
   `tools/`, `mock/`) that aren't part of this copy, and the switches in `config.h` for test builds
-  (`DRIVE_LOG`, `OTA_TEST` and the rest) need tools that aren't here either.
+  (`OTA_TEST`, `SCREEN_TEST` and the rest) need tools that aren't here either.
 
 ## How the cat is made
 

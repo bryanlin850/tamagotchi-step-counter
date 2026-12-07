@@ -199,7 +199,8 @@ void SerialUi::setStyle(const luna::ScreenStyle& st) {
 void SerialUi::keyPressed(luna::Key k) {
   static const char* const names[] = {
       "none",      "stats",       "pet",          "info",        "back",     "page",  "sync now", "units",
-      "pair",      "cancel",      "drive",        "menu",        "care",     "reminders", "goal", "sound",
+      "pair",      "cancel",
+      "menu",        "care",     "reminders", "goal", "sound",
       "treasures", "feed",        "clean litter", "fetch",       "play",     "walk reminders",
       "food reminders", "litter reminders", "on/off", "-", "+", "previous time", "next time", "add a time",
       "remove the time", "clump 1", "clump 2", "clump 3", "toys", "previous page", "next page", "update",

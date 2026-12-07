@@ -50,7 +50,7 @@ constexpr Icon makeIcon(const char* const (&rows)[N]) {
   return Icon{rows, rowLen(rows[0]), static_cast<uint8_t>(N)};
 }
 extern const Icon kStatsIcon, kHeartIcon, kInfoIcon, kBackIcon, kPlayIcon, kCloudIcon, kCheckIcon, kPawIcon, kCalIcon,
-    kSyncIcon, kBowlIcon, kBoltIcon, kEggIcon, kButtonIcon, kCarIcon;
+    kSyncIcon, kBowlIcon, kBoltIcon, kEggIcon, kButtonIcon;
 extern const Icon kMenuIcon;  // the home bar's MENU (care_screens.cpp); CARE is kHeartIcon
 
 // The pet and scene clips. The art headers define their arrays static, so only screens.cpp

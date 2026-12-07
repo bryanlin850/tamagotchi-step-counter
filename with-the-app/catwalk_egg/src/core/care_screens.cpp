@@ -296,19 +296,19 @@ void drawGoal(Canvas& c, const ScreenState& s, const Theme& th, uint32_t t, Next
 // ---------------------------------------------------------------- CARE
 
 Tile careTile(const ScreenState& s, const ScreenStyle& st, const Theme& th, Key k) {
+  (void)s;  // no tile here reads it
   switch (k) {
     case Key::Feed: return {&kFoodIcon, "FEED", nullptr, th.hi, false};
     case Key::Litter: return {&kLitterIcon, "CLEAN", "LITTER", th.accent, false};
     case Key::Fetch: return {&kBallIcon, "FETCH", nullptr, th.green, !kGamesBuilt};
     case Key::Play:  // each pet's toy: the dog's squeaky bone, the cat's feather on a wand
       return {st.pet == Pet::Cat ? &kWandIcon : &kBoneIcon, "PLAY", nullptr, th.pink, !kGamesBuilt};
-    case Key::Drive: return {&kCarIcon, s.care.driving ? "STOP" : "DRIVE", nullptr, th.pink, false};
     default: return {&kHeartIcon, "", nullptr, th.text, true};
   }
 }
 
 void drawCareGrid(Canvas& c, const ScreenState& s, const ScreenStyle& st, const Theme& th, uint32_t t, Next& next) {
-  const Bar b = st.driveKey ? Bar::CareCatDrive : st.pet == Pet::Cat ? Bar::CareCat : Bar::CareDog;
+  Bar b = st.pet == Pet::Cat ? Bar::CareCat : Bar::CareDog;
   grid(c, th, s, st, b, careTile, tileRows(b) > 2 ? 2 : 3, t, next);
   backBar(c, th, s, "CARE", t, next);
 }

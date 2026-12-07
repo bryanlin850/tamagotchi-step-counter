@@ -31,7 +31,6 @@ constexpr const char* kNudgeKey = "nudgeh";
 constexpr const char* kPairedAtKey = "pairedat";
 constexpr const char* kStepTodayKey = "today";
 constexpr const char* kStepLogKey = "days";
-constexpr const char* kDriveLogKey = "drives";  // a drive-log build's only
 constexpr const char* kSoundKey = "sound";
 constexpr const char* kCareKey = "care";  // reminder groups, the goal's change, check-offs (care.h)
 constexpr const char* kFindsKey = "finds";
@@ -44,7 +43,7 @@ constexpr const char* kCatHeldKey = "catheld";  // the sha256 of the pack kept i
 constexpr const char* kCatPath = "/cat.lcat";
 constexpr const char* kCatNewPath = "/cat.new";
 constexpr size_t kCatChunk = 16384;
-constexpr size_t kCatKeepFree = 64 * 1024;  // room left for a drive log
+constexpr size_t kCatKeepFree = 64 * 1024;  // room left free in FAT
 // Room for a longer blob from a later build: after an update is undone, this one reads what it saved.
 constexpr size_t kOtaRoom = 256;
 static_assert(kOtaRoom >= luna::OtaState::kBlobBytes, "room for the update state");
@@ -221,19 +220,6 @@ bool NvsStorage::saveStepLog(const luna::StepLog& log) {
   return saveStepToday(log) && ok;
 }
 
-bool NvsStorage::loadDriveLog(luna::DriveLog& log) {
-  if (!open_ || !prefs_.isKey(kDriveLogKey)) return false;
-  static uint8_t blob[luna::DriveLog::kBlobBytes];
-  size_t n = prefs_.getBytes(kDriveLogKey, blob, sizeof(blob));
-  return n > 0 && log.deserialize(blob, n);
-}
-
-bool NvsStorage::saveDriveLog(const luna::DriveLog& log) {
-  if (!open_) return false;
-  static uint8_t blob[luna::DriveLog::kBlobBytes];
-  size_t n = log.serialize(blob, sizeof(blob));
-  return n > 0 && prefs_.putBytes(kDriveLogKey, blob, n) == n;
-}
 
 bool NvsStorage::loadCare(luna::CareState& care) {
   if (!open_ || !prefs_.isKey(kCareKey)) return false;

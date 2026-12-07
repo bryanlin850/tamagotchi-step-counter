@@ -35,7 +35,8 @@ struct CatRig {
   explicit CatRig(int hour = 9, int minute = 0, bool batteryStress = false)
       : stress(batteryStress),
         app{AppDeps{clock, steps, storage, net, radio, board, ui},
-            Identity{"dogtama-4b8c", "0.2.0", {}, "3c8427e24b8c", false, 0, "standard", stress}} {
+            Identity{"dogtama-4b8c", "0.2.0", {}, "3c8427e24b8c",
+                     0, "standard", stress}} {
     t.epoch = localAt(hour, minute);
     net.ntpAfterMs = -1;  // the clock is right; a sync leaves it alone
     storage.pair();

@@ -112,7 +112,6 @@ struct Rig {
   bool hasSlot = true;
   uint32_t build = 300;
   const char* firmware = "0.3.0";
-  bool driveLog = false;
   bool cuttable = false;  // the update test hook's Wi-Fi, which can be cut (test_hook.h)
   std::unique_ptr<CuttableNetwork> cut;
   std::unique_ptr<App> app;
@@ -128,7 +127,8 @@ struct Rig {
     cut = std::make_unique<CuttableNetwork>(net);
     Network& n = cuttable ? static_cast<Network&>(*cut) : net;
     AppDeps deps{clock, steps, storage, n, radio, board, ui, hasSlot ? &slot : nullptr};
-    Identity id{"dogtama-7f3a", firmware, {}, "3c8427e17f3a", driveLog, build};
+    Identity id{"dogtama-7f3a", firmware, {}, "3c8427e17f3a",
+                build};
     return std::make_unique<App>(deps, id);
   }
   void boot() {
@@ -952,9 +952,8 @@ TEST(a_download_the_chip_wont_boot_is_not_tried_again_as_is) {
   CHECK(r.storage.ota().failedError == OtaError::None);  // done with
 }
 
-TEST(a_cat_has_update_on_its_fourth_row_and_no_banner_while_driving) {
+TEST(a_cat_has_update_on_its_fourth_row) {
   Rig r(Pet::Cat);
-  r.driveLog = true;
   r.boot();
   r.offered(firmwareFile(300 * 1024));
   CHECK(r.ui.idle.update == UpdateNotice::Banner);
@@ -971,15 +970,8 @@ TEST(a_cat_has_update_on_its_fourth_row_and_no_banner_while_driving) {
   r.t.epoch += OtaState::kLaterS;
   r.run(1100);  // a cat's home screen refreshes every second
   CHECK(r.ui.idle.update == UpdateNotice::Banner);
-  // DRIVE on CARE: busy, so the banner goes down to the dot until the drive ends.
-  r.tap(At{120, 250});  // CARE
-  CHECK(r.mode() == Mode::Care);
-  r.tap(At{60, 166});  // DRIVE
-  CHECK(r.app->drives().open());
-  CHECK(r.ui.idle.update == UpdateNotice::Badge);
-  r.tap(kBanner);
-  CHECK(r.mode() == Mode::Idle);  // only the pet there
 }
+
 
 // ---------------------------------------------------------------- the screens
 

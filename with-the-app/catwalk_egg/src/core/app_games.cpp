@@ -390,11 +390,10 @@ void App::findsForGoal() {
 }
 
 // A cat's finds wait for someone to look: they show on the home screen once the screen next lights
-// (one that came while it was lit waits for the time after), after FED! and a drive's numbers, with
-// no button down.
+// (one that came while it was lit waits for the time after), after FED!, with no button down.
 bool App::revealDue() const {
   return revealsLit_ > 0 && mode_ == Mode::Idle && screenOn_ && !syncAfterReveals_ && !fedPending_ &&
-         !fedUntilMs_ && !driveDoneUntilMs_ && !boot_.held() && !pwr_.held();
+         !fedUntilMs_ && !boot_.held() && !pwr_.held();
 }
 
 // After the keys, each pass: a walk's sync once its find is done with (however that ended), or a

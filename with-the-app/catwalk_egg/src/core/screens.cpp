@@ -377,8 +377,6 @@ const char* const kSyncRows[] = {"...####..#.", ".##....###.", "#......####", "#
 const char* const kBowlRows[] = {"#.............#", "#.............#", ".#...........#.",
                                  "..#.........#..", "...#########...", "....#######...."};
 const char* const kBoltRows[] = {"...##", "..##.", ".####", "..##.", ".##..", "##..."};
-const char* const kCarRows[] = {"..#######..", ".##..#..##.", "##...#...##", "###########",
-                                "###########", "###########", ".###...###.", "..#.....#.."};  // a drive-log build's
 // The unhatched egg: its shell ('#') and a zigzag round its middle ('o'), the crack about to open.
 // As an icon the zigzag is left out.
 const char* const kEggRows[] = {".....###.....", "...#######...", "..#########..", ".###########.", ".###########.",
@@ -389,7 +387,7 @@ const Icon kStatsIcon = makeIcon(kStatsRows), kHeartIcon = makeIcon(kHeartRows),
            kBackIcon = makeIcon(kBackRows), kPlayIcon = makeIcon(kPlayRows), kCloudIcon = makeIcon(kCloudRows),
            kCheckIcon = makeIcon(kCheckRows), kPawIcon = makeIcon(kPawRows), kCalIcon = makeIcon(kCalRows),
            kSyncIcon = makeIcon(kSyncRows), kBowlIcon = makeIcon(kBowlRows), kBoltIcon = makeIcon(kBoltRows),
-           kEggIcon = makeIcon(kEggRows), kButtonIcon = makeIcon(kButtonRows), kCarIcon = makeIcon(kCarRows);
+           kEggIcon = makeIcon(kEggRows), kButtonIcon = makeIcon(kButtonRows);
 
 // ---------------------------------------------------------------- time and formatting
 
@@ -761,30 +759,6 @@ void catSyncBadge(Canvas& c, const Theme& th, const ScreenState& s, uint32_t t, 
   groundText(c, th, x0 + 34, label, running || ok ? th.mint : th.pink);
 }
 
-// A drive-log build's: the drive going on, on the ground line.
-void drivingLine(Canvas& c, const Theme& th, uint32_t seconds) {
-  char line[24];
-  snprintf(line, sizeof(line), "DRIVING %lu MIN", static_cast<unsigned long>(seconds / 60));
-  groundText(c, th, W / 2 - Canvas::measure(kSmall, 2, line) / 2, line, th.mint);
-}
-
-// A drive just ended, in the bar where the keys were, as FED! is: how long, the steps counted,
-// and what the counter without the beat check counted.
-void driveDone(Canvas& c, const Theme& th, const IdleView& v) {
-  c.rect(0, BAR_Y, W, H - BAR_Y, th.panel);
-  c.rect(0, BAR_Y, W, 2, th.faint);
-  c.text(kBig, 2, 16, 236, "DRIVE", th.hi);
-  char text[16];
-  int mw = c.text(kSmall, 2, 224, 236, "MIN", th.dim, Align::Right);
-  snprintf(text, sizeof(text), "%lu", static_cast<unsigned long>(v.driveS / 60));
-  c.text(kBig, 2, 224 - mw - 6, 236, text, th.text, Align::Right);
-  grouped(v.driveSteps, text, sizeof(text));
-  int sw = c.text(kBig, 2, 16, 264, text, th.text);
-  c.text(kSmall, 2, 16 + sw + 6, 264, "STEPS", th.dim);
-  grouped(v.driveOldSteps, text, sizeof(text));
-  int ow = c.text(kBig, 2, 224, 264, text, th.text, Align::Right);
-  c.text(kSmall, 2, 224 - ow - 6, 264, "OLD", th.dim, Align::Right);
-}
 
 // His mood bar's place, under the clock (moodBar below).
 constexpr int kMoodBarTop = 25, kMoodBarHigh = 14;
@@ -970,11 +944,9 @@ void drawCatIdle(Canvas& c, const ScreenState& s, const ScreenStyle& st, uint32_
   if (gain && !s.gainHearts) alreadyLine(c, th, s.gainKind);
   else if (gain && !s.gainToy.own()) usedLine(c, th, s);
   else if (syncShown(s, t, next)) catSyncBadge(c, th, s, t, next);
-  else if (v.driving) drivingLine(c, th, v.driveS);
   else stepsLine(c, th, v.stepsToday, v.stepGoal);
   updateBanner(c, th, s, t, next);
-  if (v.driveDone) driveDone(c, th, v);
-  else homeBar(c, th, s, t, next);
+  homeBar(c, th, s, t, next);
   buttonHints(c, th, st, s, t, "MENU", th.text);
   holdFeedback(c, th, s, t, next);
 }

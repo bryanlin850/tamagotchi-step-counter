@@ -109,18 +109,11 @@
 // switching off saves the day first. At 3 % battery it saves and switches itself off. The screens are
 // mock/cat-screens.html.
 //
-// A drive-log build (DRIVE_LOG in config.h) gives a cat egg a DRIVE key in PET's place on the home
-// bar, to mark drives (drive_log.h): DRIVE starts one with the start beep, the ground line says
-// DRIVING and how long, the key says STOP, and STOP ends it with the stop beep and puts its numbers
-// on the touch bar for 10 s (a tap ends them): how long, the steps counted, and what the counter
-// without the beat check counted. The accelerometer is recorded while a drive goes on. Switching
-// off ends a drive; a restart (a crash) ends the one that was going on, at its last save.
-//
 // Updates over Wi-Fi (ota.h, docs/ota.md). Every sync tells the backend this build and its spare
 // slot, and keeps whatever newer build the backend offers. While one is waiting the home screen
 // shows UPDATE READY across the top (a tap opens UPDATE), MENU has a dot on its key and NEW on its
 // UPDATE tile; LATER on the page puts the banner away for a day. Nowhere else shows it: not a walk,
-// a game, a drive or any page off MENU or CARE.
+// a game or any page off MENU or CARE.
 //
 //   IDLE --UPDATE READY--> UPDATE --UPDATE--> GETTING READY (a sync asks for the link) --> UPDATING
 //   MENU --UPDATE------/      \--LATER, BACK--> back          (the download, STOP stops it)
@@ -175,9 +168,8 @@ struct Identity {
   const char* firmware;
   BuildSeed seed{};  // networks and a token from secrets.h, if it has any
   const char* mac = "";  // the Wi-Fi station MAC as 12 lowercase hex digits, for luna-info
-  bool driveLog = false;  // DRIVE_LOG in config.h: a cat egg's DRIVE key and its drive log
   uint32_t build = 0;     // FIRMWARE_BUILD: what updates go by; 0 = a development build, never offered one
-  const char* variant = "standard";  // which builds the backend offers it (a drive-log build has its own)
+  const char* variant = "standard";  // which builds the backend offers it (config.h's FIRMWARE_VARIANT)
   bool batteryStress = false;  // BATTERY_STRESS in config.h: no low-battery limits, to run the cell flat
 };
 
@@ -300,13 +292,9 @@ class App {
   const ChargeWatch::Change& chargeChange() const { return charge_.lastChange(); }
   // True when the last check-in is 12 h old or more, or unknown (none yet, or the clock lost time).
   bool checkInDue();
-  // A drive-log build's drives (drive_log.h), and forgetting them all, which waits for no drive to
-  // be going on (false while one is).
-  const DriveLog& drives() const { return drives_; }
-  bool forgetDrives();
   const CareState& care() const { return care_; }
   const OtaState& ota() const { return ota_; }
-  // What the home screen and MENU show of an update waiting: the banner is put away during a drive.
+  // What the home screen and MENU show of an update waiting.
   UpdateNotice updateNotice() const;
   // The update page or install as the screen shows it.
   UpdateView updateView() const;
@@ -439,11 +427,6 @@ class App {
   bool flatBatteryOff(uint32_t nowMs, bool pressing);
   bool catSyncDue(uint32_t nowMs);
   void watchCharge(uint32_t nowMs);
-  // A drive-log build's.
-  bool driveKey() const { return id_.driveLog && cat(); }
-  void toggleDrive(uint32_t nowMs);
-  void endDrive(uint32_t nowMs);
-  void saveDrives(uint32_t nowMs);
   // Games and finds (app_games.cpp).
   bool inGames() const {
     return mode_ == Mode::Game || mode_ == Mode::Find || mode_ == Mode::Treasures || mode_ == Mode::Toys ||
@@ -563,13 +546,6 @@ class App {
   bool radioUsed_ = false;     // radioOffMs_ is set
   uint32_t radioOffMs_ = 0;    // when Wi-Fi or Bluetooth last went off
   uint32_t nowMs_ = 0;         // as of the latest update()
-
-  // A drive-log build's drives.
-  DriveLog drives_;
-  uint32_t driveStartMs_ = 0;      // when the open drive started, on this boot's millis()
-  uint32_t driveOldRaw_ = 0;       // the count without the beat check at the last poll
-  uint32_t driveSavedMs_ = 0;
-  uint32_t driveDoneUntilMs_ = 0;  // the last drive's numbers are up until then; 0 = they are not
 
   // Care.
   CareState care_;

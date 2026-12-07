@@ -88,13 +88,6 @@ void App::begin(uint32_t nowMs, bool pwrHeldAtBoot, bool usbAtBoot) {
   if (!d_.storage.loadStepLog(log_)) log_.clear();
   if (!d_.storage.loadFinds(finds_)) finds_.clear();
   if (!d_.storage.loadToys(toys_)) toys_.clear();
-  if (id_.driveLog) {
-    if (!d_.storage.loadDriveLog(drives_)) drives_.clear();
-    if (drives_.open()) {  // the egg restarted mid-drive: it ended at its last save
-      drives_.end();
-      d_.storage.saveDriveLog(drives_);
-    }
-  }
   lastCheckIn_ = d_.storage.loadLastCheckIn();
   if (!d_.storage.loadCare(care_)) care_ = CareState();
   if (!d_.storage.loadOta(ota_)) ota_ = OtaState();
@@ -145,12 +138,6 @@ void App::update(uint32_t nowMs, const Inputs& in) {
   if (fedUntilMs_ && static_cast<int32_t>(fedUntilMs_ - nowMs) <= 0) fedUntilMs_ = 0;  // FED! is over
   if (key != Key::None && mode_ == Mode::Idle && fedUntilMs_) {
     fedUntilMs_ = 0;  // a tap on FED! only ends it
-    render(nowMs);
-    key = Key::None;
-  }
-  if (driveDoneUntilMs_ && static_cast<int32_t>(driveDoneUntilMs_ - nowMs) <= 0) driveDoneUntilMs_ = 0;
-  if (key != Key::None && mode_ == Mode::Idle && driveDoneUntilMs_) {
-    driveDoneUntilMs_ = 0;  // as on FED!, a tap on a drive's numbers only ends them
     render(nowMs);
     key = Key::None;
   }
@@ -238,10 +225,6 @@ void App::update(uint32_t nowMs, const Inputs& in) {
         else if (key == Key::Litter && cat()) startLitter(nowMs);
         else if (key == Key::Fetch) startGame(GameKind::Fetch, nowMs);
         else if (key == Key::Play) startGame(GameKind::Play, nowMs);
-        else if (key == Key::Drive && driveKey()) {
-          toggleDrive(nowMs);
-          setMode(Mode::Idle, nowMs);
-        }
       } else if (mode_ == Mode::Reminders) {
         if (key == Key::RemindWalk && walks()) openReminder(Remind::Walk, nowMs);
         else if (key == Key::RemindFood) openReminder(Remind::Food, nowMs);
@@ -382,15 +365,6 @@ void App::update(uint32_t nowMs, const Inputs& in) {
   if (mode_ == Mode::Walking) {
     uint32_t stepsWere = walkSteps_;
     if (nowMs - lastPollMs_ >= kWalkPollMs) pollSteps(nowMs);
-    if (drives_.open() && nowMs - driveSavedMs_ >= kTodaySaveMs) {
-      // A drive-log build's recording of the walk is saved as it goes, as a cat's drive is, so a
-      // restart mid-walk keeps its numbers up to the last save.
-      Drive& d = drives_.current();
-      d.steps = d.oldSteps = walkSteps_;
-      d.seconds = (nowMs - driveStartMs_) / 1000;
-      d.samples = d_.steps.recordedSamples();
-      saveDrives(nowMs);
-    }
     // Not under a press: a BOOT hold that is about to end the walk ends it as usual.
     if (!pressing && nowMs - walkStepMs_ >= kNoStepsEndMs) endWalk(nowMs, true);
     else if (!screenOn_ && walkSteps_ > stepsWere) wake(nowMs);  // walking again: the screen is back
@@ -435,7 +409,8 @@ Bar App::barFor(Mode m) const {
     case Mode::Info: return unhatched() ? Bar::InfoEgg : Bar::Info;
     case Mode::Setup: return Bar::Setup;
     case Mode::Menu: return cat() ? Bar::MenuCat : Bar::MenuDog;
-    case Mode::Care: return driveKey() ? Bar::CareCatDrive : cat() ? Bar::CareCat : Bar::CareDog;
+    case Mode::Care:
+      return cat() ? Bar::CareCat : Bar::CareDog;
     case Mode::Reminders: return cat() ? Bar::RemindersCat : Bar::RemindersDog;
     case Mode::Reminder: return Bar::Reminder;
     case Mode::Goal: return Bar::Goal;
@@ -542,25 +517,12 @@ void App::startWalk(uint32_t nowMs) {
   d_.steps.startWalk();
   walkSteps_ = stepBase_ = lastRaw_ = 0;
   lastPollMs_ = walkStepMs_ = nowMs;
-  if (id_.driveLog) {
-    // A drive-log build's dog records every walk as a cat's marked drive is (Bryan, 10 November
-    // 2026: walks with the egg on the leash, to see the pace the walking dog keeps step with).
-    LocalNow now = localNow();
-    Drive& d = drives_.start(now.valid ? now.epoch : 0);
-    driveStartMs_ = nowMs;
-    d_.steps.startRecording(d.number, d.startUtc);
-    saveDrives(nowMs);
-  }
   beep(Beep::Start);
   setMode(Mode::Walking, nowMs);
 }
 
 void App::endWalk(uint32_t nowMs, bool noSteps) {
   pollSteps(nowMs);
-  if (drives_.open()) {  // a drive-log build's recording of the walk
-    drives_.current().steps = drives_.current().oldSteps = walkSteps_;
-    endDrive(nowMs);
-  }
   d_.steps.stopWalk();
 
   Walk w{};
@@ -984,16 +946,6 @@ IdleView App::idleView() {
       fedPending_ = false;
       fedUntilMs_ = nowMs_ + kFedShowMs;
     }
-    if (driveKey() && drives_.open()) {
-      v.driving = true;
-      v.driveS = (nowMs_ - driveStartMs_) / 1000;
-    } else if (driveKey() && driveDoneUntilMs_ && drives_.size()) {
-      const Drive& d = drives_.at(drives_.size() - 1);
-      v.driveDone = true;
-      v.driveS = d.seconds;
-      v.driveSteps = d.steps;
-      v.driveOldSteps = d.oldSteps;
-    }
   }
   return v;
 }
@@ -1147,7 +1099,6 @@ void App::applyStyle() {
   strncpy(st.petName, config_.petName, sizeof(st.petName) - 1);
   st.miles = config_.miles;
   st.pet = config_.pet;
-  st.driveKey = driveKey();
   d_.ui.setStyle(st);
 }
 
@@ -1180,7 +1131,6 @@ void App::applyPet(uint32_t nowMs) {
     lastDayPollMs_ = todaySavedMs_ = batteryCheckedMs_ = nowMs;
   } else if (!cat() && counting_) {
     pollDay(nowMs);
-    if (drives_.open()) endDrive(nowMs);
     d_.steps.stopWalk();
     counting_ = false;
     d_.storage.saveStepLog(log_);  // kept: it goes up if the egg is a cat again
@@ -1219,15 +1169,6 @@ void App::pollDay(uint32_t nowMs) {
     lastStepMs_ = nowMs;
     todayDirty_ = true;
   }
-  if (drives_.open()) {
-    Drive& d = drives_.current();
-    d.steps += n;
-    uint32_t old = d_.steps.stepsWithoutBeat();
-    d.oldSteps += old >= driveOldRaw_ ? old - driveOldRaw_ : old;  // it restarts with the other
-    driveOldRaw_ = old;
-    d.seconds = (nowMs - driveStartMs_) / 1000;
-    d.samples = d_.steps.recordedSamples();
-  }
   // Steps, or a sync's lower goal, or steps from before the clock was set.
   if (!metWas && log_.today().met()) reachedGoal(nowMs);
   findsForGoal();  // 25, 50, 75 and 100 % of the goal each bring something
@@ -1253,7 +1194,6 @@ void App::updateCat(uint32_t nowMs, bool idle, bool pressing) {
     todayDirty_ = false;
     todaySavedMs_ = nowMs;
   }
-  if (drives_.open() && nowMs - driveSavedMs_ >= kTodaySaveMs) saveDrives(nowMs);
   if (flatBatteryOff(nowMs, pressing)) return;
   if (idle && !screenOn_ && !pressing && catSyncDue(nowMs)) {
     checkInQuietly();  // blocks for up to the 20 s budget; the steps go on counting meanwhile
@@ -1312,7 +1252,6 @@ void App::switchOff(uint32_t nowMs) {
     pollDay(nowMs);
     d_.storage.saveStepLog(log_);
     todayDirty_ = false;
-    if (drives_.open()) endDrive(nowMs);
   }
   if (holdShown_) {
     d_.ui.showHold(0);
@@ -1356,7 +1295,6 @@ MenuView App::menuView() const {
 CareView App::careView() const {
   CareView v;
   v.page = mode_ == Mode::Feed ? CarePage::Feed : mode_ == Mode::Litter ? CarePage::Litter : CarePage::Care;
-  v.driving = driveKey() && drives_.open();
   v.clumps = clumps_;
   v.bowl = static_cast<uint8_t>(bowl_ * 100 / kFeedJolts);
   v.done = (mode_ == Mode::Feed && fed()) || (mode_ == Mode::Litter && clumps_ == 0);
@@ -1825,10 +1763,10 @@ uint8_t App::careDue() {
   return due;
 }
 
-// On the home screen, lit or dark (not under FED! or a drive's numbers): a time that has come and
-// not rung lights the screen with RING and its sound.
+// On the home screen, lit or dark (not under FED!): a time that has come and not rung lights the
+// screen with RING and its sound.
 bool App::startRing(uint32_t nowMs) {
-  if (!d_.clock.valid() || fedUntilMs_ || driveDoneUntilMs_) return false;
+  if (!d_.clock.valid() || fedUntilMs_) return false;
   const int64_t now = localSeconds(), offset = now - d_.clock.nowUtc();
   for (int g = 0; g < kRemindGroups; g++) {
     Remind r = static_cast<Remind>(g);
@@ -1874,49 +1812,6 @@ bool App::preSyncDue() {
   return due;
 }
 
-// ---------------------------------------------------------------- a drive-log build's drives
-
-// DRIVE starts a drive, STOP ends it. The steps counted up to the tap go before it, or into it.
-void App::toggleDrive(uint32_t nowMs) {
-  pollDay(nowMs);
-  if (drives_.open()) {
-    endDrive(nowMs);
-    beep(Beep::Stop);
-    driveDoneUntilMs_ = nowMs + kDriveDoneMs;
-  } else {
-    LocalNow now = localNow();
-    Drive& d = drives_.start(now.valid ? now.epoch : 0);
-    driveStartMs_ = nowMs;
-    driveOldRaw_ = d_.steps.stepsWithoutBeat();
-    d_.steps.startRecording(d.number, d.startUtc);
-    beep(Beep::Start);
-    driveDoneUntilMs_ = 0;
-    saveDrives(nowMs);
-  }
-  render(nowMs);
-}
-
-// Call pollDay() first, so the drive has its last steps.
-void App::endDrive(uint32_t nowMs) {
-  Drive& d = drives_.current();
-  d.seconds = (nowMs - driveStartMs_) / 1000;
-  d.samples = d_.steps.stopRecording();
-  drives_.end();
-  saveDrives(nowMs);
-}
-
-void App::saveDrives(uint32_t nowMs) {
-  d_.storage.saveDriveLog(drives_);
-  driveSavedMs_ = nowMs;
-}
-
-bool App::forgetDrives() {
-  if (drives_.open()) return false;
-  drives_.clear();
-  driveDoneUntilMs_ = 0;
-  d_.storage.saveDriveLog(drives_);
-  return true;
-}
 
 // ---------------------------------------------------------------- updates
 // ota.h and docs/ota.md. The download goes into the spare slot while this firmware carries on, and
@@ -1926,7 +1821,6 @@ bool App::forgetDrives() {
 UpdateNotice App::updateNotice() const {
   if (id_.build == 0) return UpdateNotice::None;  // a development build: never offered one
   UpdateNotice n = ota_.notice(id_.build, d_.clock.nowUtc(), d_.clock.valid());
-  if (n == UpdateNotice::Banner && driveKey() && drives_.open()) n = UpdateNotice::Badge;  // busy driving
   return n;
 }
 
@@ -2249,7 +2143,6 @@ void App::installReady(uint32_t nowMs) {
     pollDay(nowMs);
     d_.storage.saveStepLog(log_);
     todayDirty_ = false;
-    if (drives_.open()) endDrive(nowMs);
   }
   beep(Beep::Ok);
   updateStage_ = UpdateStage::Restarting;

@@ -19,14 +19,13 @@
 #include "../core/hal.h"
 #include "../core/shake_detector.h"
 #include "../core/step_detector.h"
-#include "motion_recorder.h"
 
 class ImuSteps : public luna::StepCounter {
  public:
   static constexpr float kSampleHz = 31.25f;
   static constexpr uint32_t kMaxSleepMs = 2000;  // half the FIFO, so no sample is ever lost
 
-  ImuSteps() : detector_(kSampleHz), withoutBeat_(kSampleHz) {}
+  ImuSteps() : detector_(kSampleHz) {}
 
   bool begin(TwoWire& wire);
   bool found() const { return found_; }
@@ -37,17 +36,9 @@ class ImuSteps : public luna::StepCounter {
   void stopWalk() override;
   uint32_t stepMs() override;
 
-  // A drive-log build's (DRIVE_LOG in config.h). A second detector, counting all day as before the
-  // beat check, and the raw samples handed to `recorder` while it records.
-  void keepCountWithoutBeat() { keepWithoutBeat_ = true; }
-  void setRecorder(MotionRecorder* recorder) { recorder_ = recorder; }
-  uint32_t stepsWithoutBeat() override;
   void startShakes() override;
   uint32_t shakes() override;
   void stopShakes() override;
-  void startRecording(uint32_t number, uint32_t startUtc) override;
-  uint32_t recordedSamples() override;
-  uint32_t stopRecording() override;
 
   // Feeds whatever the FIFO holds to the detector. Cheap to call often; does nothing when not counting.
   void service();
@@ -90,10 +81,7 @@ class ImuSteps : public luna::StepCounter {
   uint32_t samples_ = 0;
   bool overflowed_ = false;
   luna::StepDetector detector_;
-  bool keepWithoutBeat_ = false;
-  luna::StepDetector withoutBeat_;
   bool shaking_ = false;    // the samples go to shake_, not the steps
   bool shakeOnly_ = false;  // the sensor was switched on just for the shakes
   luna::ShakeDetector shake_;
-  MotionRecorder* recorder_ = nullptr;
 };

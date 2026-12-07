@@ -77,9 +77,6 @@ void ImuSteps::start(uint32_t entrySteps, bool needsRhythm) {
   detector_.setEntrySteps(entrySteps);
   detector_.setNeedsRhythm(needsRhythm);
   detector_.reset();
-  withoutBeat_.setEntrySteps(entrySteps);
-  withoutBeat_.setNeedsRhythm(false);
-  withoutBeat_.reset();
   samples_ = 0;
   overflowed_ = false;
   shaking_ = shakeOnly_ = false;
@@ -154,36 +151,6 @@ uint32_t ImuSteps::stepMs() {
   return static_cast<uint32_t>(gap * 1000.0f / hz + 0.5f);
 }
 
-uint32_t ImuSteps::stepsWithoutBeat() {
-  if (!keepWithoutBeat_) return steps();
-  if (!lock_) return 0;
-  Lock l(lock_);
-  drain();
-  return withoutBeat_.steps();
-}
-
-void ImuSteps::startRecording(uint32_t number, uint32_t startUtc) {
-  if (!recorder_) return;
-  if (lock_) {
-    Lock l(lock_);
-    drain();  // what came before the drive stays out of it
-  }
-  recorder_->start(number, startUtc);
-}
-
-uint32_t ImuSteps::recordedSamples() {
-  if (recorder_) recorder_->flush();
-  return recorder_ ? recorder_->samples() : 0;
-}
-
-uint32_t ImuSteps::stopRecording() {
-  if (!recorder_) return 0;
-  if (lock_) {
-    Lock l(lock_);
-    drain();  // the drive's last samples
-  }
-  return recorder_->stop();
-}
 
 void ImuSteps::stopWalk() {
   if (!lock_) return;
@@ -241,11 +208,9 @@ void ImuSteps::drain() {
         shake_.add(x * kMgPerLsb, y * kMgPerLsb, z * kMgPerLsb);
       } else {
         detector_.add(x * kMgPerLsb, y * kMgPerLsb, z * kMgPerLsb);
-        if (keepWithoutBeat_) withoutBeat_.add(x * kMgPerLsb, y * kMgPerLsb, z * kMgPerLsb);
       }
       samples_++;
     }
-    if (recorder_) recorder_->push(buf, n);  // as the FIFO gave them
     bytes -= n;
   }
   write(kFifoCtrl, kFifoStream128);  // leave read mode, or the FIFO stops filling

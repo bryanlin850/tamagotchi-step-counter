@@ -12,7 +12,6 @@
 #include "care.h"
 #include "credentials.h"
 #include "device_config.h"
-#include "drive_log.h"
 #include "finds.h"
 #include "networks.h"
 #include "toys.h"
@@ -52,14 +51,6 @@ class StepCounter {
   // walking dog to keep step. 0 while it isn't known yet.
   virtual uint32_t stepMs() { return 0; }
 
-  // A drive-log build's (drive_log.h). What the count since startAllDay() would be without the
-  // beat check, and the accelerometer recorded to flash from startRecording() to stopRecording(),
-  // which says how many samples went in. Nothing of it on a build without the drive log.
-  virtual uint32_t stepsWithoutBeat() { return steps(); }
-  virtual void startRecording(uint32_t /*number*/, uint32_t /*startUtc*/) {}
-  virtual uint32_t recordedSamples() { return 0; }
-  virtual uint32_t stopRecording() { return 0; }
-
   // FEED (shake_detector.h): from startShakes() the accelerometer counts shakes, not steps, until
   // stopShakes(). It is switched on for it if it was off (a dog egg between walks) and back off
   // after; a cat's count for the day goes on from where it was. startWalk() or startAllDay() ends it.
@@ -92,9 +83,6 @@ class Storage {
   virtual bool loadStepLog(StepLog& log) = 0;
   virtual bool saveStepToday(const StepLog& log) = 0;
   virtual bool saveStepLog(const StepLog& log) = 0;  // the rest, then today
-  // A drive-log build's marked drives (drive_log.h).
-  virtual bool loadDriveLog(DriveLog& log) = 0;
-  virtual bool saveDriveLog(const DriveLog& log) = 0;
   // The reminder groups, their changes on the egg and the check-offs to send (care.h).
   virtual bool loadCare(CareState& care) = 0;
   virtual bool saveCare(const CareState& care) = 0;
