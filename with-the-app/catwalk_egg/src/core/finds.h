@@ -8,7 +8,8 @@
 // The cat's treasures have gold versions (toys.h, Bryan, 26 November 2026): his old rare one, the
 // golden fish, is now the fish's gold version and is no longer found (Rarity::Retired: kept in the
 // list, so its number and the finds saved under it stay, and counted as gold fish). His rare one is
-// the golden star, which only comes in gold.
+// the golden star, which only comes in gold. And any of his cute or silly finds is a gold copy of it
+// 1 time in kGoldFindOdds (Bryan, 7 December 2026: rarer than the star's 1 in 30).
 //
 // More items can come later (Bryan, 2026-11-11): each goes on the end of its pet's list, so an
 // item's number never changes, and that number is what the egg saves. TREASURES shows the items
@@ -73,6 +74,11 @@ const char* ownToyLabel(Pet pet, Use use);
 
 // The pet's next find from a uniformly random 32-bit number, never `last` (-1 = no last item).
 int pickItem(Pet pet, int last, uint32_t random);
+// Whether a find of `item` comes gold, from another uniformly random 32-bit number: a cat's cute or
+// silly one, 1 time in kGoldFindOdds. Never a dog's, the star (always gold) or a retired item.
+constexpr uint32_t kGoldFindOdds = 100;
+bool canFindGold(Pet pet, int item);
+bool pickGold(Pet pet, int item, uint32_t random);
 
 // The cat's shares of the day's goal, as bits: 25 % is bit 0 ... 100 % bit 3.
 constexpr int kGoalShares = 4;
@@ -86,19 +92,30 @@ struct Find {
   uint8_t item = 0;
   uint8_t goalPct = 0;     // a cat's: 25, 50, 75 or 100; 0 = none
   Pet pet = Pet::Dog;
+  bool gold = false;       // a cat's gold copy of a cute or silly item (pickGold)
 };
 
 class FindLog {
  public:
   static constexpr size_t kMaxPending = 50;  // the backend takes up to 50 a request
+  // What is saved is one value, in the layout from before gold finds and never bigger than it was
+  // then, so a build from before them (after a rollback) reads it whole, and one write saves a find
+  // with its gold: a restart in the middle can't keep one without the other. A cat's gold copy of
+  // item i is saved as his item kGoldSlot + i, in the counts and in the waiting finds. To a build
+  // from before gold finds that is an item it doesn't know: kept, not shown and not sent, for a
+  // build that does. So a cat has room for kGoldSlot items, not kMaxItems.
+  static constexpr int kGoldSlot = kMaxItems / 2;
   static constexpr size_t kMaxBlobBytes = 4 + 2 * kMaxItems * 2 + 2 + 4 + 1 + 4 + 1 + kMaxPending * 11;
 
   void clear();
 
   // A find: counted, remembered as the last, and queued to go up when the clock is valid (a full
-  // queue drops its oldest). True the first time this item is found.
+  // queue drops its oldest). True the first time this item is found, plain or gold.
   bool add(const Find& f, bool clockValid);
-  uint16_t count(Pet pet, int item) const;
+  uint16_t count(Pet pet, int item) const;      // plain ones
+  uint16_t goldCount(Pet pet, int item) const;  // gold ones (pickGold): the cat's only
+  // Found at all: plain, gold, or (the fish) its gold source.
+  bool found(Pet pet, int item) const;
   // How many of TREASURES' items it has found: an item counts once it or its gold source is found.
   int kinds(Pet pet) const;
   int last(Pet pet) const;   // -1 = none yet
@@ -125,7 +142,9 @@ class FindLog {
   bool deserialize(const uint8_t* in, size_t len);
 
  private:
-  uint16_t counts_[2][kMaxItems] = {};  // by item number; ones this build doesn't know are kept
+  // By item number; ones this build doesn't know are kept. The cat's from kGoldSlot on are his gold
+  // finds of the item that many before.
+  uint16_t counts_[2][kMaxItems] = {};
   int8_t last_[2] = {-1, -1};
   int32_t shareDay_ = -1;
   uint8_t shares_ = 0;
@@ -147,7 +166,7 @@ constexpr uint32_t findHeldFromMs(Pet p) { return p == Pet::Cat ? kCatFindClipMs
 constexpr uint32_t findCardMs(Pet p) { return findClipMs(p) + kPresentClipMs; }
 
 // The request's "finds" part as JSON text, the oldest `n` of the pet's sendable finds: [{"item",
-// "at", and "walk_id" or "goal_pct"}]. The caller puts it in the body.
+// "at", and "walk_id" or "goal_pct", and "gold": true for a gold one}]. The caller puts it in the body.
 void findsJson(const FindLog& log, Pet pet, size_t n, const char* deviceId, std::string& out);
 
 }  // namespace luna

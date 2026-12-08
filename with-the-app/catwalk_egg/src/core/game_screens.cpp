@@ -225,17 +225,18 @@ const char* const kNextPageRows[] = {"#....", "##...", "###..", "####.", "#####"
 const Icon kPrevPageIcon = makeIcon(kPrevPageRows), kNextPageIcon = makeIcon(kNextPageRows);
 
 // The arrows to a page's neighbours either side of its title, with more than one page; lit while tapped.
-void pageArrows(Canvas& c, const Look& lk, const ScreenState& s, int pages, uint32_t t, Next& next) {
+void pageArrows(Canvas& c, const Look& lk, const ScreenState& s, int pages, uint32_t t, Next& next,
+                int top = kTreasureTop) {
   if (pages < 2) return;
   const Key keys[] = {Key::PrevPage, Key::NextPage};
   for (int i = 0; i < 2; i++) {
     const int x = i == 0 ? 0 : W - kPageArrowW;
     if (s.pressed == keys[i] && before(t, s.pressedUntilMs)) {
-      c.roundRect(x + 4, 6, kPageArrowW - 8, kTreasureTop - 12, 6, lk.face);
+      c.roundRect(x + 4, 6, kPageArrowW - 8, top - 12, 6, lk.face);
       next.at(t, s.pressedUntilMs);
     }
     const Icon& icon = i == 0 ? kPrevPageIcon : kNextPageIcon;
-    c.icon(icon, x + kPageArrowW / 2 - icon.w, kTreasureTop / 2 - icon.h, lk.text, 2);
+    c.icon(icon, x + kPageArrowW / 2 - icon.w, top / 2 - icon.h, lk.text, 2);
   }
 }
 
@@ -539,13 +540,14 @@ void fade(Canvas& c, int x, int y, int w, int h, uint16_t color) {
 
 // A toy 32 pixels square, its top-left at (x, y): his own, a treasure, or its gold version with its
 // shine.
-void toyArt(Canvas& c, const Look& lk, Pet pet, GameKind kind, const Toy& toy, int x, int y, uint32_t t, Next& next) {
+void toyArt(Canvas& c, const Look& lk, Pet pet, GameKind kind, const Toy& toy, int x, int y, uint32_t t, Next& next,
+            int scale = 2) {
   if (toy.own()) {
-    toyPicture(c, lk, pet, kind, kNoToy, x + 16, y + 16, 32);
+    toyPicture(c, lk, pet, kind, kNoToy, x + 8 * scale, y + 8 * scale, 16 * scale);
     return;
   }
-  drawItem(c, pet, toy.item, x, y, 2, toy.gold);
-  if (toy.gold) shine(c, item_cat_gold, static_cast<uint16_t>(toy.item), x, y, 2, shineStep(t, next));
+  drawItem(c, pet, toy.item, x, y, scale, toy.gold);
+  if (toy.gold) shine(c, item_cat_gold, static_cast<uint16_t>(toy.item), x, y, scale, shineStep(t, next));
 }
 
 const char* const kInfinityRows[] = {".##...##.", "#..#.#..#", "#...#...#", "#..#.#..#", ".##...##."};
@@ -700,8 +702,8 @@ void drawFind(Canvas& c, const ScreenState& s, const ScreenStyle& st, uint32_t t
   c.text(kSmall, 2, W / 2, 264, line2, lk.dim, Align::Center);
   if (!card) return;
 
-  // The card.
-  const bool rare = it.rarity == Rarity::Rare;
+  // The card: a gold find's (pickGold) like the star's, gold and twinkling.
+  const bool rare = it.rarity == Rarity::Rare || v.gold;
   c.roundRect(18, 22, W - 36, 170, 12, rare ? lk.hi : lk.ink);
   c.roundRect(21, 25, W - 42, 164, 10, lk.panel);
   c.roundRect(26, 30, W - 52, 154, 8, lk.face);
@@ -712,10 +714,14 @@ void drawFind(Canvas& c, const ScreenState& s, const ScreenStyle& st, uint32_t t
     c.icon(kStarIcon, 170, 100 - 6 * tw, lk.hi, 2);
     next.period(t, 300);
   }
-  drawItem(c, st.pet, v.item, W / 2 - 32, 54, 4);
+  if (v.gold) toyArt(c, lk, st.pet, GameKind::Play, Toy{static_cast<int8_t>(v.item), true}, W / 2 - 32, 54, t, next, 4);
+  else drawItem(c, st.pet, v.item, W / 2 - 32, 54, 4);
   int room = W - 60;
-  const LunaFont& f = Canvas::measure(kBig, 2, it.name) <= room ? kBig : kSmall;
-  c.text(f, 2, W / 2, 152, it.name, lk.text, Align::Center);
+  char goldName[32];
+  snprintf(goldName, sizeof(goldName), "GOLD %s!", it.label);
+  const char* name = v.gold ? goldName : it.name;
+  const LunaFont& f = Canvas::measure(kBig, 2, name) <= room ? kBig : kSmall;
+  c.text(f, 2, W / 2, 152, name, v.gold ? kGoldDark : lk.text, Align::Center);
   if (v.isNew) {
     c.roundRect(W / 2 - 30, 160, 60, 18, 6, lk.pink);
     c.text(kSmall, 2, W / 2, 175, "NEW!", rgb565(0xffffff), Align::Center);
@@ -758,7 +764,8 @@ void tradeCard(Canvas& c, const Look& lk, const TreasuresView& v, uint32_t t, Ne
   snprintf(line, sizeof(line), "YOU HAVE %u %s", v.left[v.selected], it.label);
   c.text(kSmall, 2, W / 2, 192, line, lk.dim, Align::Center);
 
-  // The bar: BACK, and TRADE in gold.
+  // The bar: BACK, and TRADE in gold, or greyed with under 10 (a tap on it does nothing).
+  const bool can = v.left[v.selected] >= kTradeCopies;
   c.rect(0, kBarTop, W, H - kBarTop, lk.panel);
   c.rect(0, kBarTop, W, 2, lk.faint);
   const bool back = s.pressed == Key::Back && before(t, s.pressedUntilMs);
@@ -766,9 +773,63 @@ void tradeCard(Canvas& c, const Look& lk, const TreasuresView& v, uint32_t t, Ne
   if (back) c.rect(0, kBarTop + 2, W / 2, H - kBarTop - 2, lk.face);
   c.icon(kBackIcon, W / 4 - kBackIcon.w, kBarTop + 18, lk.text);
   c.text(kSmall, 2, W / 4, 262, "BACK", lk.text, Align::Center);
-  c.rect(W / 2, kBarTop + 2, W / 2, H - kBarTop - 2, trade ? kGoldDark : kGold);
-  c.text(kBig, 2, W * 3 / 4, 252, "TRADE", lk.ink, Align::Center);
-  if (back || trade) next.at(t, s.pressedUntilMs);
+  if (can) c.rect(W / 2, kBarTop + 2, W / 2, H - kBarTop - 2, trade ? kGoldDark : kGold);
+  else c.rect(W / 2, kBarTop + 14, 1, 50, lk.faint);
+  c.text(kBig, 2, W * 3 / 4, 252, "TRADE", can ? lk.ink : lk.faint, Align::Center);
+  if (back || (trade && can)) next.at(t, s.pressedUntilMs);
+}
+
+// The toy's shape in one flat colour, 32 pixels square, its top-left at (x, y), on `bg`: a gold one
+// not found yet, as a dex's shadow of one not caught.
+void shadowItem(Canvas& c, Pet pet, int item, int x, int y, uint16_t bg, uint16_t color) {
+  c.rect(x, y, kToyItemPx, kToyItemPx, bg);
+  drawItem(c, pet, item, x, y, 2);
+  uint16_t* px = c.pixels();
+  for (int Y = std::max(0, y); Y < std::min(H, y + kToyItemPx); Y++)
+    for (int X = std::max(0, x); X < std::min(W, x + kToyItemPx); X++)
+      if (px[Y * W + X] != bg) px[Y * W + X] = color;
+}
+
+// A cat's TREASURES page (ui.h's pairs): each treasure, then its gold one, with what is left of each
+// under it. The gold one he hasn't got is the toy's shadow; the star is only ever gold.
+void catPairs(Canvas& c, const Look& lk, const TreasuresView& v, uint32_t t, Next& next) {
+  int order[kMaxItems];
+  const int items = treasuresShown(Pet::Cat, v, order);
+  const int first = v.page * kGoldPairsPerPage, inset = (kGoldPairCell - kToyItemPx) / 2;
+  char n[8];
+  for (int place = 0; place < kGoldPairsPerPage && first + place < items; place++) {
+    const int i = order[first + place];
+    const int x = kGoldPairLeft + (place % kGoldPairCols) * kGoldPairPitchX, y = kGoldPairTop + (place / kGoldPairCols) * kGoldPairPitchY;
+    const int countY = y + kGoldPairCell + 13;
+    const bool have = treasureFound(Pet::Cat, v, i), onlyGold = itemAt(Pet::Cat, i).rarity == Rarity::Rare;
+    if (i == v.selected) c.roundRect(x - 2, y - 2, kGoldPairW + 4, kGoldPairCell + 4, 8, lk.text);
+    if (!onlyGold) {
+      c.roundRect(x, y, kGoldPairCell, kGoldPairCell, 6, i == v.selected ? lk.text : lk.faint);
+      c.roundRect(x + 2, y + 2, kGoldPairCell - 4, kGoldPairCell - 4, 5, have && v.left[i] ? lk.face : lk.panel);
+      if (have) {
+        drawItem(c, Pet::Cat, i, x + inset, y + inset, 2);
+        if (!v.left[i]) fade(c, x + 3, y + 3, kGoldPairCell - 6, kGoldPairCell - 6, lk.panel);
+        snprintf(n, sizeof(n), "x%u", std::min<unsigned>(v.left[i], 999));
+        c.text(kSmall, 2, x + kGoldPairCell / 2, countY, n, v.left[i] ? lk.text : lk.faint, Align::Center);
+      } else {
+        c.text(kBig, 2, x + kGoldPairCell / 2, y + kGoldPairCell / 2 + 8, "?", lk.faint, Align::Center);
+      }
+    }
+    const int gx = x + kGoldPairCell + kGoldPairGap;
+    const bool gold = v.gold[i] > 0;
+    c.roundRect(gx, y, kGoldPairCell, kGoldPairCell, 6, gold ? kGoldDark : i == v.selected ? lk.text : lk.faint);
+    c.roundRect(gx + 2, y + 2, kGoldPairCell - 4, kGoldPairCell - 4, 5, gold ? rgb565(0xfff4c8) : lk.panel);
+    if (gold) {
+      toyArt(c, lk, Pet::Cat, GameKind::Play, Toy{static_cast<int8_t>(i), true}, gx + inset, y + inset, t, next);
+      snprintf(n, sizeof(n), "x%u", std::min<unsigned>(v.gold[i], 999));
+      c.text(kSmall, 2, gx + kGoldPairCell / 2, countY, n, kGoldDark, Align::Center);
+    } else if (have && !onlyGold) {
+      shadowItem(c, Pet::Cat, i, gx + inset, y + inset, lk.panel, lk.faint);
+      c.text(kSmall, 2, gx + kGoldPairCell / 2, countY, "x0", lk.faint, Align::Center);
+    } else {
+      c.text(kBig, 2, gx + kGoldPairCell / 2, y + kGoldPairCell / 2 + 8, "?", lk.faint, Align::Center);
+    }
+  }
 }
 
 }  // namespace
@@ -783,37 +844,35 @@ void drawTreasures(Canvas& c, const ScreenState& s, const ScreenStyle& st, uint3
   c.fill(lk.sky);
   int order[kMaxItems];
   const int items = treasureOrder(st.pet, order);
-  auto found = [&](int i) { return v.counts[i] || (v.cat && goldSource(st.pet, i) >= 0 && v.counts[goldSource(st.pet, i)]); };
-  int kinds = 0;
-  for (int i = 0; i < items; i++) kinds += found(order[i]) ? 1 : 0;
+  auto found = [&](int i) { return treasureFound(st.pet, v, i); };
   c.text(kBig, 2, W / 2, 30, "TREASURES", lk.text, Align::Center);
-  char line[24];
-  snprintf(line, sizeof(line), "%d OF %d FOUND", kinds, items);
-  c.text(kSmall, 2, W / 2, 50, line, lk.dim, Align::Center);
-  pageArrows(c, lk, s, treasurePages(items), t, next);
+  if (v.cat) {  // side by side with the gold ones: no room for the count of kinds
+    pageArrows(c, lk, s, pairPages(items), t, next, kGoldPairTop);
+    catPairs(c, lk, v, t, next);
+  } else {
+    int kinds = 0;
+    for (int i = 0; i < items; i++) kinds += found(order[i]) ? 1 : 0;
+    char line[24];
+    snprintf(line, sizeof(line), "%d OF %d FOUND", kinds, items);
+    c.text(kSmall, 2, W / 2, 50, line, lk.dim, Align::Center);
+    pageArrows(c, lk, s, treasurePages(items), t, next);
+  }
   const int first = v.page * kTreasuresPerPage;
-  for (int place = 0; place < kTreasuresPerPage && first + place < items; place++) {
+  for (int place = 0; !v.cat && place < kTreasuresPerPage && first + place < items; place++) {
     const int i = order[first + place];
     int x, y;
     placeAt(place, x, y);
     const bool have = found(i);
     const bool rare = itemAt(st.pet, i).rarity == Rarity::Rare;
-    // A cat's: what is left; gold (and its count) shows when only gold is left, and the star is only
-    // ever gold.
-    const bool gold = v.cat && (rare || (v.left[i] == 0 && v.gold[i] > 0));
-    const int left = v.cat ? (gold ? v.gold[i] : v.left[i]) : v.counts[i];
-    const bool usedUp = v.cat && have && v.left[i] == 0 && v.gold[i] == 0;
-    uint16_t border = i == v.selected ? lk.text : have && (rare || gold) ? kGoldDark : lk.faint;
+    const uint16_t border = i == v.selected ? lk.text : have && rare ? kGoldDark : lk.faint;
     c.roundRect(x, y, kTreasureCell, kTreasureCell, 7, border);
     if (i == v.selected) c.roundRect(x + 1, y + 1, kTreasureCell - 2, kTreasureCell - 2, 6, border);
-    c.roundRect(x + 2, y + 2, kTreasureCell - 4, kTreasureCell - 4, 6, have && !usedUp ? lk.face : lk.panel);
+    c.roundRect(x + 2, y + 2, kTreasureCell - 4, kTreasureCell - 4, 6, have ? lk.face : lk.panel);
     if (have) {
-      if (gold) toyArt(c, lk, st.pet, GameKind::Play, Toy{static_cast<int8_t>(i), true}, x + 6, y + 6, t, next);
-      else drawItem(c, st.pet, i, x + 6, y + 6, 2);
-      if (usedUp) fade(c, x + 3, y + 3, kTreasureCell - 6, kTreasureCell - 6, lk.panel);
+      drawItem(c, st.pet, i, x + 6, y + 6, 2);
       char n[8];
-      snprintf(n, sizeof(n), "x%u", std::min(left, 999));
-      c.text(kBig, 2, x + kTreasureCell / 2, y + kTreasureCell + 19, n, usedUp ? lk.faint : lk.text, Align::Center);
+      snprintf(n, sizeof(n), "x%u", std::min<unsigned>(v.counts[i], 999));
+      c.text(kBig, 2, x + kTreasureCell / 2, y + kTreasureCell + 19, n, lk.text, Align::Center);
     } else {
       c.text(kBig, 2, x + kTreasureCell / 2, y + kTreasureCell / 2 + 8, "?", lk.faint, Align::Center);
     }
@@ -827,8 +886,9 @@ void drawTreasures(Canvas& c, const ScreenState& s, const ScreenStyle& st, uint3
   c.icon(kBackIcon, W / 6 - kBackIcon.w, kBarTop + 18, lk.text);
   c.text(kSmall, 2, W / 6, 262, "BACK", lk.text, Align::Center);
   c.rect(W / 3, kBarTop + 14, 1, 50, lk.faint);
-  const bool trade = v.cat && v.selected >= 0 && v.left[v.selected] >= kTradeCopies &&
-                     itemAt(st.pet, v.selected).rarity != Rarity::Rare;
+  // TRADE for any treasure found but the star, greyed with under 10 (the card says what it takes).
+  const bool trade = v.cat && v.selected >= 0 && found(v.selected) && tradable(st.pet, v.selected);
+  const bool canTrade = trade && v.left[v.selected] >= kTradeCopies;
   const int mid = trade ? W / 2 : W * 2 / 3, room = trade ? W / 3 - 6 : W * 2 / 3 - 8;
   if (v.selected >= 0 && v.selected < itemCount(st.pet)) {
     const Item& it = itemAt(st.pet, v.selected);
@@ -839,7 +899,7 @@ void drawTreasures(Canvas& c, const ScreenState& s, const ScreenStyle& st, uint3
       if (!v.cat) snprintf(sub, sizeof(sub), "A %s TOY", it.use == Use::Fetch ? "FETCH" : "PLAY");
       else if (v.traded) snprintf(sub, sizeof(sub), "+1 GOLD!");
       else if (it.rarity == Rarity::Rare) snprintf(sub, sizeof(sub), "%u GOLD", v.gold[v.selected]);
-      else if (v.gold[v.selected] && !trade) snprintf(sub, sizeof(sub), "%u LEFT, %u GOLD", v.left[v.selected], v.gold[v.selected]);
+      else if (v.gold[v.selected] && !canTrade) snprintf(sub, sizeof(sub), "%u LEFT, %u GOLD", v.left[v.selected], v.gold[v.selected]);
       else snprintf(sub, sizeof(sub), "%u LEFT", v.left[v.selected]);
       c.text(kSmall, Canvas::measure(kSmall, 2, sub) <= room ? 2 : 1, mid, 262, sub, v.traded ? kGoldDark : lk.dim,
              Align::Center);
@@ -851,10 +911,12 @@ void drawTreasures(Canvas& c, const ScreenState& s, const ScreenStyle& st, uint3
     c.icon(kHeartIcon, mid - kHeartIcon.w, kBarTop + 18, lk.pink);
     c.text(kSmall, 2, mid, 262, "TAP ONE", lk.text, Align::Center);
   }
-  if (trade) {  // gold, in the right third
+  if (trade) {  // in the right third: gold, or grey with under 10
     const bool pressed = s.pressed == Key::Trade && before(t, s.pressedUntilMs);
-    c.rect(W * 2 / 3, kBarTop + 2, W - W * 2 / 3, H - kBarTop - 2, pressed ? kGoldDark : kGold);
-    c.text(kSmall, 2, W * 5 / 6, 252, "TRADE", lk.ink, Align::Center);  // the card says 10 for 1
+    if (canTrade) c.rect(W * 2 / 3, kBarTop + 2, W - W * 2 / 3, H - kBarTop - 2, pressed ? kGoldDark : kGold);
+    else if (pressed) c.rect(W * 2 / 3, kBarTop + 2, W - W * 2 / 3, H - kBarTop - 2, lk.face);
+    else c.rect(W * 2 / 3, kBarTop + 14, 1, 50, lk.faint);
+    c.text(kSmall, 2, W * 5 / 6, 252, "TRADE", canTrade ? lk.ink : lk.dim, Align::Center);  // the card says 10 for 1
     if (pressed) next.at(t, s.pressedUntilMs);
   }
   if (flash) next.at(t, s.pressedUntilMs);
@@ -875,11 +937,18 @@ void drawPicker(Canvas& c, const ScreenState& s, const ScreenStyle& st, uint32_t
   const char* how = v.gameDone ? (fetch ? "ALREADY FETCHED TODAY" : "ALREADY PLAYED TODAY")
                                : (fetch ? "BRING IT BACK 3 TIMES" : "CATCH IT 3 TIMES");
   c.text(kSmall, 2, W / 2, 46, how, lk.dim, Align::Center);
-  const int pages = pickerPages(v.toyCount), first = v.page * kPickerPerPage;
-  for (int place = 0; place < kPickerPerPage && first + place < v.toyCount; place++) {
+  const int all = v.toyCount + v.missingCount;
+  const int pages = pickerPages(all), first = v.page * kPickerPerPage;
+  for (int place = 0; place < kPickerPerPage && first + place < all; place++) {
     const int i = first + place;
-    const Toy& toy = v.toys[i];
     const int x = kPickerLeft + (place % kPickerCols) * kPickerPitchX, y = kPickerTop + (place / kPickerCols) * kPickerRowPitch;
+    if (i >= v.toyCount) {  // not found yet: a ?, as on TREASURES
+      c.roundRect(x, y, kPickerCell, kPickerCell, 8, lk.faint);
+      c.roundRect(x + 2, y + 2, kPickerCell - 4, kPickerCell - 4, 7, lk.panel);
+      c.text(kBig, 2, x + kPickerCell / 2, y + kPickerCell / 2 + 8, "?", lk.faint, Align::Center);
+      continue;
+    }
+    const Toy& toy = v.toys[i];
     const bool usedUp = v.left[i] == 0;
     const uint16_t border = toy.gold ? kGoldDark : lk.faint;
     c.roundRect(x, y, kPickerCell, kPickerCell, 8, border);

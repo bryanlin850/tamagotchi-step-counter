@@ -59,9 +59,9 @@ Key keyAt(Bar bar, int x, int y) {
   if (y < kBarTop) {
     if (int rows = tileRows(bar)) return tileAt(bar, y * rows / kBarTop * 2 + x * 2 / kScreenW);
     switch (bar) {
-      case Bar::Treasures:
+      case Bar::Treasures:  // above a cat's pairs, and the dog's places
       case Bar::Toys:
-        if (y >= kTreasureTop) return Key::None;
+        if (y >= (bar == Bar::Treasures ? kGoldPairTop : kTreasureTop)) return Key::None;
         return x < kPageArrowW ? Key::PrevPage : x >= kScreenW - kPageArrowW ? Key::NextPage : Key::None;
       case Bar::RemindersDog: return y < kBarTop / 2 ? Key::RemindWalk : Key::RemindFood;
       case Bar::RemindersCat: return y < kBarTop / 2 ? Key::RemindFood : Key::RemindLitter;
@@ -111,6 +111,22 @@ int treasureAt(int x, int y) {
   if (row >= kTreasureRows || (y - kTreasureTop) % kTreasureRowPitch >= kTreasureRowPitch - 4) return -1;
   return row * kTreasureCols + col;
 }
+
+int pairAt(int x, int y) {
+  const int gap = kGoldPairPitchX - kGoldPairW;
+  if (x < kGoldPairLeft - gap / 2 || y < kGoldPairTop || y >= kBarTop) return -1;
+  const int col = (x - kGoldPairLeft + gap / 2) / kGoldPairPitchX, row = (y - kGoldPairTop) / kGoldPairPitchY;
+  if (col >= kGoldPairCols || row >= kGoldPairRows) return -1;
+  return row * kGoldPairCols + col;
+}
+
+bool treasureFound(Pet pet, const TreasuresView& v, int item) {
+  if (v.counts[item]) return true;
+  const int source = v.cat ? goldSource(pet, item) : -1;
+  return source >= 0 && v.counts[source];
+}
+
+int treasuresShown(Pet pet, const TreasuresView&, int out[kMaxItems]) { return treasureOrder(pet, out); }
 
 int pickerAt(int x, int y) {
   const int gap = kPickerPitchX - kPickerCell;

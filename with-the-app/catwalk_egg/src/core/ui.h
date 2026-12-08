@@ -138,6 +138,7 @@ struct SetupView {
 struct FindView {
   Pet pet = Pet::Dog;
   uint8_t item = 0;
+  bool gold = false;    // a cat's gold copy of it (finds.h's pickGold)
   bool isNew = false;
   uint16_t count = 0;   // how many of it there are now, this one included
   uint8_t goalPct = 0;  // the cat's: the share of the goal it came at; 0 for a dog's walk
@@ -148,9 +149,11 @@ struct FindView {
 
 // TREASURES (from MENU): each of the pet's items with how many it has, under it, the ones it hasn't
 // found as a dim ?, 10 to a page in treasureOrder (finds.h). A tap on one names it; with more than
-// one page, the arrows either side of the title go to the others. A cat's (toys.h) count what is
-// left (its gold copy, sparkles and all, once only gold is left); one with 10 or more left can be traded
-// (TRADE in the bar, then its card: `trade`) for a gold copy.
+// one page, the arrows either side of the title go to the others. A cat's (toys.h) instead show each
+// side by side with its gold one, 9 pairs a page, in treasureOrder too (treasuresShown), with what is left
+// of each under it: a gold one he hasn't got is the toy's shadow. A tap on any he has found but the
+// star opens its trade card (`trade`; TRADE in the bar opens it again), which trades 10 for a gold
+// copy and is greyed with fewer.
 struct TreasuresView {
   uint16_t counts[kMaxItems] = {};  // found, by item number
   uint16_t left[kMaxItems] = {};    // a cat's: copies left, and gold ones
@@ -168,7 +171,8 @@ struct TreasuresView {
 //
 // A cat's picker (toys.h) instead, before each of his games: his own toy, the gold ones he has and
 // the game's treasures he has found, 6 to a page, each with how many are left under it (his own
-// never runs out) and what it gives in its corner. A tap on one with any left starts the game.
+// never runs out) and what it gives in its corner, then a ? for each of the game's treasures not
+// found yet. A tap on one with any left starts the game.
 constexpr int kMaxPickerToys = 1 + 2 * kMaxItems;
 struct ToysView {
   Pet pet = Pet::Dog;
@@ -182,6 +186,8 @@ struct ToysView {
   Toy toys[kMaxPickerToys] = {};
   int16_t left[kMaxPickerToys] = {};  // kNoCount for his own
   uint8_t worth[kMaxPickerToys] = {}; // hearts it gives now
+  int missingCount = 0;               // the game's treasures not found yet: a ? each, after the toys
+  int missing[kMaxItems] = {};
   bool gameDone = false;  // the game has given its 3 today: every toy +0
 };
 
@@ -343,6 +349,14 @@ constexpr int kTreasuresPerPage = kTreasureCols * kTreasureRows;
 constexpr int kPageArrowW = 48;
 constexpr int kTreasureLeft = (kScreenW - kTreasureCols * kTreasureCell - (kTreasureCols - 1) * kTreasureGap) / 2;
 constexpr int kTreasureTop = 60;
+// A cat's TREASURES (Bryan, 8 December 2026): each treasure side by side with its gold one, a pair
+// to a place, 3 places a row, 3 rows, a count under each tile; the page's arrows either side of its
+// title, above them. treasuresShown says which goes where.
+constexpr int kGoldPairCols = 3, kGoldPairRows = 3, kGoldPairCell = 36, kGoldPairGap = 2;
+constexpr int kGoldPairW = 2 * kGoldPairCell + kGoldPairGap;
+constexpr int kGoldPairPitchX = 79, kGoldPairPitchY = 51, kGoldPairTop = 42;
+constexpr int kGoldPairLeft = (kScreenW - (kGoldPairCols - 1) * kGoldPairPitchX - kGoldPairW) / 2;
+constexpr int kGoldPairsPerPage = kGoldPairCols * kGoldPairRows;
 // A cat's toy picker: 3 big tiles a row, 2 rows, each with how many are left under it; BACK and the
 // next page in the bar.
 constexpr int kPickerCols = 3, kPickerRows = 2, kPickerCell = 50, kPickerPitchX = 76, kPickerRowPitch = 70;
@@ -355,6 +369,17 @@ Key keyAt(Bar bar, int x, int y);
 // The place on a TREASURES page under a touch (0 to kTreasuresPerPage - 1), or -1. A TOYS page's
 // places are the same, in the same order.
 int treasureAt(int x, int y);
+// The place on a cat's TREASURES page under a touch (0 to kGoldPairsPerPage - 1), either tile of its pair
+// or its counts, or -1.
+int pairAt(int x, int y);
+inline int pairPages(int places) {
+  return places <= kGoldPairsPerPage ? 1 : (places + kGoldPairsPerPage - 1) / kGoldPairsPerPage;
+}
+// Whether TREASURES counts the item as found: it, or for a cat what it stands in for (goldSource).
+bool treasureFound(Pet pet, const TreasuresView& v, int item);
+// TREASURES' items in the order it shows them, and how many: treasureOrder (finds.h), for a dog and
+// for a cat (Bryan, 8 December 2026: not most to least after all).
+int treasuresShown(Pet pet, const TreasuresView& v, int out[kMaxItems]);
 // The place on a picker page under a touch (0 to kPickerPerPage - 1), its count below it too, or -1.
 int pickerAt(int x, int y);
 inline int pickerPages(int toys) { return toys <= kPickerPerPage ? 1 : (toys + kPickerPerPage - 1) / kPickerPerPage; }

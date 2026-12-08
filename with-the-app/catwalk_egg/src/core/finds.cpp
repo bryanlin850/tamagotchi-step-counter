@@ -53,9 +53,10 @@ constexpr Item kCatItems[] = {
 
 constexpr int kDogCount = sizeof(kDogItems) / sizeof(kDogItems[0]);
 constexpr int kCatCount = sizeof(kCatItems) / sizeof(kCatItems[0]);
-static_assert(kDogCount <= kMaxItems && kCatCount <= kMaxItems, "more items than the saved layout has room for");
+static_assert(kDogCount <= kMaxItems && kCatCount <= FindLog::kGoldSlot, "more items than the saved layout has room for");
 constexpr uint8_t kMagic[4] = {'L', 'F', 'D', 2};  // the last byte is the format version
 constexpr size_t kRowBytes = 11;
+
 
 int petSlot(Pet p) { return p == Pet::Cat ? 1 : 0; }
 
@@ -137,6 +138,14 @@ int pickItem(Pet pet, int last, uint32_t random) {
   return pool[(random >> 16) % static_cast<uint32_t>(n)];
 }
 
+bool canFindGold(Pet pet, int item) {
+  if (pet != Pet::Cat || item < 0 || item >= itemCount(pet)) return false;
+  const Rarity r = itemAt(pet, item).rarity;
+  return r == Rarity::Cute || r == Rarity::Silly;
+}
+
+bool pickGold(Pet pet, int item, uint32_t random) { return canFindGold(pet, item) && random % kGoldFindOdds == 0; }
+
 uint8_t sharesReached(uint32_t steps, uint32_t goal) {
   if (goal == 0) return 0;
   uint8_t bits = 0;
@@ -150,12 +159,15 @@ void FindLog::clear() { *this = FindLog(); }
 bool FindLog::add(const Find& f, bool clockValid) {
   if (f.item >= itemCount(f.pet)) return false;
   int slot = petSlot(f.pet);
-  bool first = counts_[slot][f.item] == 0;
-  if (counts_[slot][f.item] < UINT16_MAX) counts_[slot][f.item]++;
+  const bool gold = f.gold && canFindGold(f.pet, f.item);
+  bool first = !found(f.pet, f.item);
+  uint16_t& n = counts_[slot][gold ? kGoldSlot + f.item : f.item];
+  if (n < UINT16_MAX) n++;
   last_[slot] = static_cast<int8_t>(f.item);
   if (clockValid && f.atUtc >= kEarliestValidEpoch) {
     if (pending_ == kMaxPending) dropPending(1);
-    queue_[pending_++] = f;
+    queue_[pending_] = f;
+    queue_[pending_++].gold = gold;
   }
   return first;
 }
@@ -164,11 +176,19 @@ uint16_t FindLog::count(Pet pet, int item) const {
   return item >= 0 && item < itemCount(pet) ? counts_[petSlot(pet)][item] : 0;
 }
 
+uint16_t FindLog::goldCount(Pet pet, int item) const {
+  return pet == Pet::Cat && item >= 0 && item < itemCount(pet) ? counts_[petSlot(pet)][kGoldSlot + item] : 0;
+}
+
+bool FindLog::found(Pet pet, int item) const {
+  return count(pet, item) || goldCount(pet, item) || count(pet, goldSource(pet, item));
+}
+
 int FindLog::kinds(Pet pet) const {
   int order[kMaxItems];
   const int items = treasureOrder(pet, order);
   int n = 0;
-  for (int i = 0; i < items; i++) n += count(pet, order[i]) || count(pet, goldSource(pet, order[i])) ? 1 : 0;
+  for (int i = 0; i < items; i++) n += found(pet, order[i]) ? 1 : 0;
   return n;
 }
 
@@ -247,7 +267,7 @@ size_t FindLog::serialize(uint8_t* out, size_t cap) const {
     const Find& f = queue_[i];
     put32(p, f.atUtc);
     put32(p, f.walkStart);
-    *p++ = f.item;
+    *p++ = static_cast<uint8_t>(f.gold ? kGoldSlot + f.item : f.item);  // a gold one: finds.h
     *p++ = f.goalPct;
     *p++ = static_cast<uint8_t>(f.pet);
   }
@@ -286,6 +306,12 @@ bool FindLog::deserialize(const uint8_t* in, size_t len) {
     // same; findsJson leaves it out.
     if (f.item >= kMaxItems || pet > static_cast<uint8_t>(Pet::Cat)) return false;
     f.pet = static_cast<Pet>(pet);
+    // A cat's gold copy, saved as the item kGoldSlot on from its own. One of an item this build
+    // doesn't know stays as it was saved, for a build that does.
+    if (f.pet == Pet::Cat && f.item >= kGoldSlot && f.item - kGoldSlot < itemCount(Pet::Cat)) {
+      f.item = static_cast<uint8_t>(f.item - kGoldSlot);
+      f.gold = true;
+    }
   }
   l.pending_ = n;
   *this = l;
@@ -310,6 +336,7 @@ void findsJson(const FindLog& log, Pet pet, size_t n, const char* deviceId, std:
       o["walk_id"] = id;
     }
     if (f.goalPct) o["goal_pct"] = f.goalPct;
+    if (f.gold) o["gold"] = true;
   }
   out.clear();
   serializeJson(doc, out);

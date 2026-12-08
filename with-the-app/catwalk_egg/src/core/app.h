@@ -451,6 +451,7 @@ class App {
   void findAfterWalk(const Walk& w);
   void findsForGoal();
   void addFind(const Find& f, bool clockValid);
+  uint32_t random32();
   int pickFind(Pet pet);
   bool revealDue() const;
   bool afterKeysForFinds(uint32_t nowMs);

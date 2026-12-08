@@ -966,18 +966,44 @@ TEST(ten_of_a_treasure_trade_for_a_gold_copy_on_treasures) {
   r.pressBoot();  // MENU
   r.tapTile(Key::Treasures);
   CHECK(r.app.mode() == Mode::Treasures);
+  // His treasures side by side with their gold ones, in the usual order (Bryan, 8 December 2026):
+  // the yarn first, as it is in treasureOrder, whatever he has of each.
   int order[kMaxItems];
-  const int items = treasureOrder(Pet::Cat, order);
+  const int items = treasuresShown(Pet::Cat, r.ui.treasures, order);
+  CHECK_EQ(order[0], yarn);
+  CHECK_EQ(pairPages(items), 2);
   auto placeIn = [&](int item) { return static_cast<int>(std::find(order, order + items, item) - order); };
-  CHECK(placeIn(leaf) < kTreasuresPerPage && placeIn(yarn) < kTreasuresPerPage);
-  // Not 10 of the leaf: TRADE does nothing.
+  auto tapPlace = [&](Rig& rig, int place) {  // the gold one of the pair, its right-hand tile
+    rig.tap(kGoldPairLeft + place % kGoldPairCols * kGoldPairPitchX + kGoldPairCell + 10,
+            kGoldPairTop + place / kGoldPairCols * kGoldPairPitchY + 10);
+  };
+  // A tap on one opens its trade card (Bryan, 8 December 2026). Not 10 of the leaf: the card shows
+  // what a trade takes (Bryan, 7 December 2026), and TRADE on it does nothing.
   tapPlace(r, placeIn(leaf));
   CHECK_EQ(r.ui.treasures.selected, leaf);
-  r.tap(210, kBarRow);
+  CHECK(r.ui.treasures.trade);
+  r.tap(200, kBarRow);
+  CHECK(r.ui.treasures.trade);
+  CHECK(!r.ui.treasures.traded);
+  CHECK_EQ(r.app.toys().left(r.app.finds(), leaf), 1);
+  CHECK_EQ(r.app.toys().pendingCount(), 0u);
+  r.tap(40, kBarRow);  // BACK
   CHECK(!r.ui.treasures.trade);
-  tapPlace(r, placeIn(yarn));
+  r.tap(210, kBarRow);  // TRADE in the bar opens it again
+  CHECK(r.ui.treasures.trade);
+  r.tap(40, kBarRow);
+  // Not for one not found yet, nor the star: those are named in the bar.
+  const int keys = itemIndex(Pet::Cat, "keys"), star = itemIndex(Pet::Cat, "star");
+  for (int item : {keys, star}) {
+    if (placeIn(item) >= kGoldPairsPerPage) continue;
+    tapPlace(r, placeIn(item));
+    CHECK_EQ(r.ui.treasures.selected, item);
+    CHECK(!r.ui.treasures.trade);
+    r.tap(210, kBarRow);
+    CHECK(!r.ui.treasures.trade);
+  }
+  tapPlace(r, placeIn(yarn));  // its card
   CHECK_EQ(r.ui.treasures.left[yarn], 11);
-  r.tap(210, kBarRow);  // TRADE, its card
   CHECK(r.ui.treasures.trade);
   r.tap(40, kBarRow);  // BACK on the card: TREASURES again, nothing traded
   CHECK(r.app.mode() == Mode::Treasures);
@@ -993,8 +1019,11 @@ TEST(ten_of_a_treasure_trade_for_a_gold_copy_on_treasures) {
   CHECK_EQ(r.storage.toysSaves, 1);
   CHECK_EQ(r.app.toys().pendingCount(), 1u);
   CHECK(r.app.toys().pending(0).trade);
-  r.tap(210, kBarRow);  // one left: no second trade
-  CHECK(!r.ui.treasures.trade);
+  r.tap(210, kBarRow);  // one left: the card again, and no second trade
+  CHECK(r.ui.treasures.trade);
+  r.tap(200, kBarRow);
+  CHECK_EQ(r.app.toys().pendingCount(), 1u);
+  r.tap(40, kBarRow);
   // The gold yarn is on PLAY's picker, after his own.
   r.pressBoot();
   r.pressBoot();

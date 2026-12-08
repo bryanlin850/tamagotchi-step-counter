@@ -391,6 +391,20 @@ TEST(treasure_cells_hit_test) {
   CHECK(keyAt(Bar::Treasures, 200, 240) == Key::Trade);  // a cat's, when he has 10 to trade
   CHECK(keyAt(Bar::TradeCard, 40, 240) == Key::Back);
   CHECK(keyAt(Bar::TradeCard, 200, 240) == Key::Trade);
+  // A cat's TREASURES: three pairs a row, three rows; either tile of a pair, or its counts, is its
+  // place, and the page arrows stay above the first row.
+  CHECK_EQ(pairAt(kGoldPairLeft + 2, kGoldPairTop + 2), 0);
+  CHECK_EQ(pairAt(kGoldPairLeft + kGoldPairW - 2, kGoldPairTop + kGoldPairCell + 8), 0);
+  CHECK_EQ(pairAt(kGoldPairLeft + kGoldPairPitchX + 2, kGoldPairTop + 2), 1);
+  CHECK_EQ(pairAt(kGoldPairLeft + 2 * kGoldPairPitchX + kGoldPairW - 2, kGoldPairTop + 2 * kGoldPairPitchY + 2), 8);
+  CHECK_EQ(pairAt(100, kBarTop + 2), -1);
+  CHECK_EQ(pairAt(100, kGoldPairTop - 1), -1);
+  CHECK(kGoldPairLeft >= 0 && kGoldPairLeft + 2 * kGoldPairPitchX + kGoldPairW <= kScreenW);
+  CHECK(kGoldPairTop + (kGoldPairRows - 1) * kGoldPairPitchY + kGoldPairCell + 16 <= kBarTop);
+  CHECK(keyAt(Bar::Treasures, 10, kGoldPairTop - 4) == Key::PrevPage);
+  CHECK(keyAt(Bar::Treasures, 10, kGoldPairTop + 2) == Key::None);
+  CHECK_EQ(pairPages(15), 2);
+  CHECK_EQ(pairPages(9), 1);
   // A cat's picker: three by two, BACK and the next page in the bar.
   CHECK_EQ(pickerAt(kPickerLeft + 5, kPickerTop + 5), 0);
   CHECK_EQ(pickerAt(kPickerLeft + 2 * kPickerPitchX + 5, kPickerTop + kPickerRowPitch + 5), 5);
@@ -426,6 +440,9 @@ TEST(a_cats_picker_treasures_and_trade_card_draw) {
     pv.left[i] = left[i];
     pv.worth[i] = worth[i];
   }
+  // The play treasures not found yet, a ? each after his toys (Bryan, 7 December 2026).
+  pv.missingCount = 0;
+  for (const char* id : {"lost_sock"}) pv.missing[pv.missingCount++] = idx(id);
   m.showToys(pv, 1000);
   uint32_t next = drawScreen(f.c, m.state(), styleFor(cat), 1000);
   CHECK(next != kNever);  // the gold fish shines
@@ -483,6 +500,33 @@ TEST(a_cats_picker_treasures_and_trade_card_draw) {
   m.showTreasures(tv, 7000);
   drawScreen(f.c, m.state(), styleFor(cat), 7000);
   save(f, "treasures-cat-traded");
+  // One with under 10: TRADE greyed, on TREASURES and on its card.
+  tv.traded = false;
+  tv.selected = idx("leaf");
+  tv.left[idx("leaf")] = 5;
+  m.showTreasures(tv, 8000);
+  drawScreen(f.c, m.state(), styleFor(cat), 8000);
+  save(f, "treasures-cat-trade-greyed");
+  tv.trade = true;
+  m.showTreasures(tv, 8500);
+  drawScreen(f.c, m.state(), styleFor(cat), 8500);
+  for (uint16_t px : f.px) CHECK(px != 0x1234);
+  save(f, "treasures-cat-trade-card-greyed");
+  tv.trade = false;
+
+  // A gold find's card (finds.h's pickGold): the gold toy, shining, and its name in gold.
+  FindView fv;
+  fv.pet = cat;
+  fv.item = static_cast<uint8_t>(idx("toy_mouse"));
+  fv.gold = true;
+  fv.count = 1;
+  fv.kinds = 7;
+  fv.goalPct = 75;
+  fv.cardNow = true;
+  m.showFind(fv, 9000);
+  next = drawScreen(f.c, m.state(), styleFor(cat), 9000);
+  CHECK(next != kNever);
+  save(f, "find-cat-gold-toy");
 
   Game g;
   g.start(GameKind::Play, true, 0);

@@ -9,9 +9,9 @@
 // kMaxGameHearts a day: the day's first treasure +1, a gold toy +3 (+2 after a treasure's +1), and
 // everything after that +0. A toy that gives hearts is used up, one copy; one that gives +0 is kept.
 //
-// Every treasure has a gold version: 10 copies of it trade for one gold copy on TREASURES, free. The
-// cat's star only comes in gold (it is found that way), and the golden fish he found before is a
-// gold fish now (finds.h's goldSource).
+// Every treasure has a gold version: 10 copies of it trade for one gold copy on TREASURES, free, and
+// a find comes gold 1 time in 100 (finds.h's pickGold). The cat's star only comes in gold (it is
+// found that way), and the golden fish he found before is a gold fish now (finds.h's goldSource).
 //
 // ToyBox keeps, in flash under a key of its own, how many of each item have been used and traded and
 // how many gold copies used, the hearts each game has given today, and the uses and trades waiting to
@@ -87,7 +87,7 @@ class ToyBox {
   // its oldest). 0, and nothing changes, for his own toy or one he has none of.
   uint8_t play(const FindLog& finds, const Toy& t, GameKind game, int32_t day, uint32_t atUtc, bool clockValid);
 
-  // 10 copies of a treasure for one gold copy, when he has that many.
+  // 10 copies of a treasure for one gold copy, when he has that many (tradable).
   bool canTrade(const FindLog& finds, int item) const;
   bool trade(const FindLog& finds, int item, uint32_t atUtc, bool clockValid);
 
@@ -111,9 +111,16 @@ class ToyBox {
   uint32_t lastAtUtc_ = 0;           // the last use's time: each is a second after it (not saved)
 };
 
+// A treasure with a gold version to trade for: the cat's cute and silly ones. TREASURES shows its
+// TRADE once he has found it, greyed until he has 10.
+inline bool tradable(Pet pet, int item) { return canFindGold(pet, item); }
+
 // The picker's toys for a game, in order: his own, the gold ones he has had, then each of the game's
 // treasures he has found (one used up stays, at x0). Returns how many went into `out`.
 int pickerToys(const FindLog& finds, const ToyBox& box, Use use, Toy out[], int cap);
+// The game's treasures he hasn't found yet, plain or gold, in TREASURES order: the picker shows each
+// as a ? after his toys, so he can see how many are left to find. Returns how many went into `out`.
+int pickerMissing(const FindLog& finds, Use use, int out[], int cap);
 
 // The request's "toys" part as JSON text, the oldest `n` waiting: [{"item", "gold", "use" ("play"
 // or "trade"), "game" and "hearts" for a play, "at"}].

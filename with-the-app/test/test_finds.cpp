@@ -221,7 +221,7 @@ TEST(finds_log_round_trips_through_flash) {
   CHECK_EQ(back.pendingCount(), static_cast<size_t>(2));
   CHECK_EQ(back.pending(1).goalPct, 75);
   CHECK_EQ(back.pending(0).walkStart, kNoon - 1800);
-  // Short, or the wrong magic: refused, and the log is untouched.
+  // Short of its rows, or the wrong magic: refused, and the log is untouched.
   CHECK(!back.deserialize(blob.data(), n - 1));
   blob[0] = 'X';
   CHECK(!back.deserialize(blob.data(), n));
@@ -258,6 +258,108 @@ TEST(finds_log_keeps_room_for_more_items_and_keeps_ones_it_does_not_know) {
   // One past the room is refused.
   blob[head + 8] = luna::kMaxItems;
   CHECK(!back.deserialize(blob.data(), n));
+}
+
+// A cat's cute or silly find comes gold 1 time in 100 (Bryan, 7 December 2026: rarer than the star's
+// 1 in 30); never a dog's, the star or the retired golden fish.
+TEST(finds_a_gold_find_is_one_in_a_hundred_of_the_cats_treasures) {
+  uint32_t state = 99991;
+  auto next = [&]() {
+    state ^= state << 13;
+    state ^= state >> 17;
+    state ^= state << 5;
+    return state;
+  };
+  const int yarn = luna::itemIndex(Pet::Cat, "yarn_ball"), keys = luna::itemIndex(Pet::Cat, "keys");
+  int gold = 0;
+  const int n = 100000;
+  for (int i = 0; i < n; i++) gold += luna::pickGold(Pet::Cat, i % 2 ? yarn : keys, next()) ? 1 : 0;
+  CHECK(gold > n * 8 / 1000 && gold < n * 12 / 1000);
+  CHECK(luna::pickGold(Pet::Cat, yarn, 0));
+  CHECK(luna::pickGold(Pet::Cat, keys, 300));
+  CHECK(!luna::pickGold(Pet::Cat, yarn, 1));
+  for (const char* id : {"star", "golden_fish"}) CHECK(!luna::pickGold(Pet::Cat, luna::itemIndex(Pet::Cat, id), 0));
+  CHECK(!luna::pickGold(Pet::Dog, 0, 0));
+}
+
+// A gold find counts apart from the plain ones, is new the first time either is found, goes up with
+// "gold": true, and is saved in the layout a build from before gold finds reads, as an item that
+// build doesn't know.
+TEST(finds_log_keeps_gold_finds_apart) {
+  const int yarn = luna::itemIndex(Pet::Cat, "yarn_ball");
+  FindLog log;
+  Find g = catFind(static_cast<uint8_t>(yarn), 25);
+  g.gold = true;
+  CHECK(log.add(g, true));                  // new: the first yarn, gold
+  CHECK(!log.add(catFind(static_cast<uint8_t>(yarn), 50, kNoon + 1), true));
+  CHECK_EQ(log.count(Pet::Cat, yarn), 1);
+  CHECK_EQ(log.goldCount(Pet::Cat, yarn), 1);
+  CHECK(log.found(Pet::Cat, yarn));
+  CHECK_EQ(log.kinds(Pet::Cat), 1);
+  Find star = catFind(static_cast<uint8_t>(luna::itemIndex(Pet::Cat, "star")), 75, kNoon + 2);
+  star.gold = true;  // the star is counted as it always was
+  log.add(star, true);
+  CHECK_EQ(log.count(Pet::Cat, luna::itemIndex(Pet::Cat, "star")), 1);
+  CHECK(!log.pending(2).gold);
+
+  std::string json;
+  luna::findsJson(log, Pet::Cat, 3, "dogtama-3580", json);
+  JsonDocument doc;
+  CHECK(!deserializeJson(doc, json));
+  CHECK(doc[0]["gold"].as<bool>());
+  CHECK(doc[1]["gold"].isNull());
+  CHECK(doc[2]["gold"].isNull());
+
+  std::vector<uint8_t> blob(FindLog::kMaxBlobBytes);
+  const size_t n = log.serialize(blob.data(), blob.size());
+  FindLog back;
+  CHECK(back.deserialize(blob.data(), n));
+  CHECK_EQ(back.goldCount(Pet::Cat, yarn), 1);
+  CHECK_EQ(back.count(Pet::Cat, yarn), 1);
+  CHECK(back.pending(0).gold);
+  CHECK_EQ(back.pending(0).item, yarn);
+  CHECK(!back.pending(1).gold);
+  CHECK(!back.pending(2).gold);
+  // Saved again, the same bytes.
+  std::vector<uint8_t> again(FindLog::kMaxBlobBytes);
+  CHECK_EQ(back.serialize(again.data(), again.size()), n);
+  CHECK(std::equal(blob.begin(), blob.begin() + static_cast<long>(n), again.begin()));
+}
+
+// What is saved is one value no bigger than before gold finds (806 bytes: a build from before them
+// reads it into a buffer that size, and Preferences::getBytes refuses a bigger value, which would
+// start the egg with no finds at all), however many finds wait and however many are gold. A gold
+// find is saved in it as the item kGoldSlot on from its own: to that build an item it doesn't know,
+// which it keeps, in the counts and in the queue, and neither shows nor sends.
+TEST(finds_log_stays_readable_by_a_build_from_before_gold_finds) {
+  const int yarn = luna::itemIndex(Pet::Cat, "yarn_ball"), keys = luna::itemIndex(Pet::Cat, "keys");
+  CHECK(luna::itemCount(Pet::Cat) <= FindLog::kGoldSlot);
+  FindLog log;
+  for (size_t i = 0; i < FindLog::kMaxPending; i++) {
+    Find f = catFind(static_cast<uint8_t>(i % 2 ? yarn : keys), 25, kNoon + static_cast<uint32_t>(i));
+    f.gold = true;
+    log.add(f, true);
+  }
+  CHECK_EQ(FindLog::kMaxBlobBytes, static_cast<size_t>(806));
+  std::vector<uint8_t> blob(FindLog::kMaxBlobBytes);
+  CHECK_EQ(log.serialize(blob.data(), blob.size()), FindLog::kMaxBlobBytes);
+  // As that build reads it: every count and row an item past the cat's own.
+  const size_t counts = 4 + 2 * luna::kMaxItems, head = 4 + 2 * luna::kMaxItems * 2 + 2 + 4 + 1 + 4 + 1;
+  CHECK_EQ(blob[counts + 2 * yarn], 0);
+  CHECK_EQ(blob[counts + 2 * (FindLog::kGoldSlot + yarn)], 25);
+  CHECK_EQ(blob[counts + 2 * (FindLog::kGoldSlot + keys)], 25);
+  for (size_t i = 0; i < FindLog::kMaxPending; i++) {
+    const uint8_t item = blob[head + i * 11 + 8];
+    CHECK(item >= luna::itemCount(Pet::Cat) && item < luna::kMaxItems);
+  }
+  FindLog back;
+  CHECK(back.deserialize(blob.data(), blob.size()));
+  CHECK_EQ(back.pendingCount(), FindLog::kMaxPending);
+  CHECK_EQ(back.sendableCount(Pet::Cat), FindLog::kMaxPending);
+  for (size_t i = 0; i < FindLog::kMaxPending; i++) CHECK(back.pending(i).gold);
+  CHECK_EQ(back.goldCount(Pet::Cat, yarn) + back.goldCount(Pet::Cat, keys), 50);
+  CHECK_EQ(back.count(Pet::Cat, yarn), 0);
+  CHECK_EQ(back.kinds(Pet::Cat), 2);
 }
 
 // A sync sends only the finds this build can name and takes only those: a newer build's stay queued,
