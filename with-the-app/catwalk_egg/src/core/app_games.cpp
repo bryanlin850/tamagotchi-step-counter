@@ -71,7 +71,8 @@ void App::updatePicker(uint32_t nowMs, Event boot, Event pwr, Key key) {
   }
   Toy toys[kMaxPickerToys];
   const int n = pickerToys(finds_, toys_, useOf(pickerKind_), toys, kMaxPickerToys);
-  const int pages = pickerPages(n);
+  int missing[kMaxItems];  // after his toys, a ? each: nothing to pick
+  const int pages = pickerPages(n + pickerMissing(finds_, useOf(pickerKind_), missing, kMaxItems));
   if (key == Key::NextPage) {
     if (pages > 1) {
       pickerPage_ = (pickerPage_ + 1) % pages;
@@ -156,8 +157,10 @@ void App::openTreasures(uint32_t nowMs) {
   setMode(Mode::Treasures, nowMs);
 }
 
-// TRADE on a treasure's card: 10 of it for a gold copy, back on TREASURES with it named.
+// TRADE on a treasure's card: 10 of it for a gold copy, back on TREASURES with it named. Under 10
+// it is greyed, and does nothing.
 void App::trade(uint32_t nowMs) {
+  if (!toys_.canTrade(finds_, treasureSel_)) return;
   const bool valid = d_.clock.valid();
   tradeCard_ = false;
   if (toys_.trade(finds_, treasureSel_, valid ? d_.clock.nowUtc() : 0, valid)) {
@@ -175,6 +178,7 @@ TreasuresView App::treasuresView() const {
   for (int i = 0; i < itemCount(pet); i++) {
     v.counts[i] = finds_.count(pet, i);
     if (v.cat) {
+      v.counts[i] = static_cast<uint16_t>(std::min<int>(UINT16_MAX, v.counts[i] + finds_.goldCount(pet, i)));
       v.left[i] = static_cast<uint16_t>(toys_.left(finds_, i));
       v.gold[i] = static_cast<uint16_t>(toys_.goldLeft(finds_, i));
     }
@@ -217,27 +221,32 @@ void App::updateTreasures(uint32_t nowMs, Event boot, Event pwr, Key key) {
     startSync();
     return;
   }
-  if (key == Key::Trade) {  // a cat's, with 10 of the one named
-    if (cat() && treasureSel_ >= 0 && toys_.canTrade(finds_, treasureSel_)) {
+  if (key == Key::Trade) {  // a cat's, of a treasure he has found: the card says what a trade takes
+    if (cat() && treasureSel_ >= 0 && tradable(Pet::Cat, treasureSel_) && finds_.found(Pet::Cat, treasureSel_)) {
       tradeCard_ = true;
       render(nowMs);
     }
     return;
   }
+  // As drawn: a cat's pairs and the dog's places, in treasureOrder.
   const Pet pet = cat() ? Pet::Cat : Pet::Dog;
   int order[kMaxItems];
-  const int items = treasureOrder(pet, order);
-  if (turnPage(treasurePage_, treasurePages(items), key)) {
+  const int items = treasuresShown(pet, treasuresView(), order);
+  const int perPage = cat() ? kGoldPairsPerPage : kTreasuresPerPage;
+  if (turnPage(treasurePage_, cat() ? pairPages(items) : treasurePages(items), key)) {
     render(nowMs);
     return;
   }
   if (!tapNew_) return;
-  const int place = treasureAt(tapX_, tapY_);
-  const int at = treasurePage_ * kTreasuresPerPage + place;
+  const int place = cat() ? pairAt(tapX_, tapY_) : treasureAt(tapX_, tapY_);
+  const int at = treasurePage_ * perPage + place;
   if (place < 0 || at >= items) return;
-  if (order[at] != treasureSel_ || traded_) {
+  // A cat's one he has found, but the star: straight to its trade card (Bryan, 8 December 2026).
+  const bool card = cat() && tradable(Pet::Cat, order[at]) && finds_.found(Pet::Cat, order[at]);
+  if (order[at] != treasureSel_ || traded_ || card) {
     treasureSel_ = order[at];
     traded_ = false;
+    tradeCard_ = card;
     render(nowMs);
   }
 }
@@ -260,6 +269,7 @@ ToysView App::toysView() {
     v.kind = pickerKind_;
     v.page = pickerPage_;
     v.toyCount = pickerToys(finds_, toys_, useOf(pickerKind_), v.toys, kMaxPickerToys);
+    v.missingCount = pickerMissing(finds_, useOf(pickerKind_), v.missing, kMaxItems);
     const int32_t day = d_.clock.valid() ? today() : -1;
     v.gameDone = toys_.hearts(day, pickerKind_) >= kMaxGameHearts;
     for (int i = 0; i < v.toyCount; i++) {
@@ -321,13 +331,14 @@ void App::backToGame(uint32_t nowMs) {
 
 // ---------------------------------------------------------------- finds
 
-int App::pickFind(Pet pet) {
+uint32_t App::random32() {
   uint8_t r[4];
   d_.board.randomBytes(r, sizeof(r));
-  uint32_t x = static_cast<uint32_t>(r[0]) | static_cast<uint32_t>(r[1]) << 8 | static_cast<uint32_t>(r[2]) << 16 |
-               static_cast<uint32_t>(r[3]) << 24;
-  return pickItem(pet, finds_.last(pet), x);
+  return static_cast<uint32_t>(r[0]) | static_cast<uint32_t>(r[1]) << 8 | static_cast<uint32_t>(r[2]) << 16 |
+         static_cast<uint32_t>(r[3]) << 24;
 }
+
+int App::pickFind(Pet pet) { return pickItem(pet, finds_.last(pet), random32()); }
 
 // Counted and queued to be shown; the caller saves. A find whose clock is unset is counted but never
 // sent.
@@ -336,9 +347,10 @@ void App::addFind(const Find& f, bool clockValid) {
   v.isNew = finds_.add(f, clockValid);
   v.pet = f.pet;
   v.item = f.item;
+  v.gold = f.gold && canFindGold(f.pet, f.item);
   v.count = finds_.count(f.pet, f.item);
   if (f.pet == Pet::Cat) {  // what he has of it now: a cat's get used up (toys.h)
-    const bool gold = itemAt(Pet::Cat, f.item).rarity == Rarity::Rare;
+    const bool gold = v.gold || itemAt(Pet::Cat, f.item).rarity == Rarity::Rare;
     v.count = static_cast<uint16_t>(gold ? toys_.goldLeft(finds_, f.item) : toys_.left(finds_, f.item));
   }
   v.goalPct = f.goalPct;
@@ -380,6 +392,7 @@ void App::findsForGoal() {
     Find f;
     f.pet = Pet::Cat;
     f.item = static_cast<uint8_t>(pickFind(Pet::Cat));
+    f.gold = pickGold(Pet::Cat, f.item, random32());
     f.atUtc = at++;
     f.goalPct = goalPctOfShare(share);
     addFind(f, true);

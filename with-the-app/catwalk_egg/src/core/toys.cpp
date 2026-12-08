@@ -59,7 +59,8 @@ int ToyBox::goldLeft(const FindLog& finds, int item) const {
   if (!known(item)) return 0;
   const Rarity r = itemAt(Pet::Cat, item).rarity;
   if (r == Rarity::Retired) return 0;  // its copies are another's (goldSource)
-  int n = r == Rarity::Rare ? finds.count(Pet::Cat, item) : traded_[item] + finds.count(Pet::Cat, goldSource(Pet::Cat, item));
+  int n = r == Rarity::Rare ? finds.count(Pet::Cat, item)
+                            : traded_[item] + finds.goldCount(Pet::Cat, item) + finds.count(Pet::Cat, goldSource(Pet::Cat, item));
   return std::max(0, n - goldUsed_[item]);
 }
 
@@ -193,6 +194,15 @@ int pickerToys(const FindLog& finds, const ToyBox& box, Use use, Toy out[], int 
     const Rarity r = itemAt(Pet::Cat, order[i]).rarity;
     if ((r == Rarity::Cute || r == Rarity::Silly) && finds.count(Pet::Cat, order[i]) > 0) add(order[i], false);
   }
+  return n;
+}
+
+int pickerMissing(const FindLog& finds, Use use, int out[], int cap) {
+  int order[kMaxItems];
+  const int items = toysFor(Pet::Cat, use, order);
+  int n = 0;
+  for (int i = 0; i < items && n < cap; i++)
+    if (!finds.found(Pet::Cat, order[i])) out[n++] = order[i];
   return n;
 }
 
