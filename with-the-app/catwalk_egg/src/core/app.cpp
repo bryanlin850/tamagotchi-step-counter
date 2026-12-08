@@ -420,7 +420,8 @@ Bar App::barFor(Mode m) const {
     case Mode::Find: return Bar::Find;
     case Mode::Toys: return Bar::Toys;
     case Mode::Picker: return Bar::Picker;
-    case Mode::Treasures: return tradeCard_ ? Bar::TradeCard : Bar::Treasures;
+    case Mode::Treasures:
+      return tradeCard_ ? Bar::TradeCard : config_.pet == Pet::Cat ? Bar::TreasurePairs : Bar::Treasures;
     case Mode::Update:
       return updateStage_ == UpdateStage::Done || updateStage_ == UpdateStage::Undone ? Bar::UpdateOk : Bar::Update;
     case Mode::Updating: return Bar::Updating;

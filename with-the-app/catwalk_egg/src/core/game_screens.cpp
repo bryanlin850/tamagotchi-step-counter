@@ -823,7 +823,7 @@ void catPairs(Canvas& c, const Look& lk, const TreasuresView& v, uint32_t t, Nex
       toyArt(c, lk, Pet::Cat, GameKind::Play, Toy{static_cast<int8_t>(i), true}, gx + inset, y + inset, t, next);
       snprintf(n, sizeof(n), "x%u", std::min<unsigned>(v.gold[i], 999));
       c.text(kSmall, 2, gx + kGoldPairCell / 2, countY, n, kGoldDark, Align::Center);
-    } else if (have && !onlyGold) {
+    } else if (have) {  // the star too, once his last one is used up
       shadowItem(c, Pet::Cat, i, gx + inset, y + inset, lk.panel, lk.faint);
       c.text(kSmall, 2, gx + kGoldPairCell / 2, countY, "x0", lk.faint, Align::Center);
     } else {

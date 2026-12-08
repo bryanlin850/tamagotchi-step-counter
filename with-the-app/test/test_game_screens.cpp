@@ -401,8 +401,15 @@ TEST(treasure_cells_hit_test) {
   CHECK_EQ(pairAt(100, kGoldPairTop - 1), -1);
   CHECK(kGoldPairLeft >= 0 && kGoldPairLeft + 2 * kGoldPairPitchX + kGoldPairW <= kScreenW);
   CHECK(kGoldPairTop + (kGoldPairRows - 1) * kGoldPairPitchY + kGoldPairCell + 16 <= kBarTop);
-  CHECK(keyAt(Bar::Treasures, 10, kGoldPairTop - 4) == Key::PrevPage);
-  CHECK(keyAt(Bar::Treasures, 10, kGoldPairTop + 2) == Key::None);
+  CHECK(keyAt(Bar::TreasurePairs, 10, kGoldPairTop - 4) == Key::PrevPage);
+  CHECK(keyAt(Bar::TreasurePairs, 10, kGoldPairTop + 2) == Key::None);
+  CHECK(keyAt(Bar::TreasurePairs, 20, 240) == Key::Back);
+  CHECK(keyAt(Bar::TreasurePairs, 200, 240) == Key::Trade);
+  // A dog's arrows are drawn down to its first row, and a tap anywhere on one turns the page.
+  CHECK(kGoldPairTop < kTreasureTop);
+  CHECK(keyAt(Bar::Treasures, 10, kTreasureTop - 4) == Key::PrevPage);
+  CHECK(keyAt(Bar::Treasures, 230, kTreasureTop - 4) == Key::NextPage);
+  CHECK(keyAt(Bar::Treasures, 10, kTreasureTop + 2) == Key::None);
   CHECK_EQ(pairPages(15), 2);
   CHECK_EQ(pairPages(9), 1);
   // A cat's picker: three by two, BACK and the next page in the bar.
@@ -513,6 +520,25 @@ TEST(a_cats_picker_treasures_and_trade_card_draw) {
   for (uint16_t px : f.px) CHECK(px != 0x1234);
   save(f, "treasures-cat-trade-card-greyed");
   tv.trade = false;
+  // The star with his last one used up keeps its shadow and x0: not the ? of one never found.
+  {
+    TreasuresView used = tv, never = tv;
+    used.selected = never.selected = -1;
+    used.gold[idx("star")] = never.gold[idx("star")] = 0;
+    never.counts[idx("star")] = 0;
+    bool differs = false;
+    for (int page = 0; page < pairPages(itemCount(cat)); page++) {
+      used.page = never.page = page;
+      m.showTreasures(used, 8600);
+      drawScreen(f.c, m.state(), styleFor(cat), 8600);
+      const std::vector<uint16_t> usedPx(f.px.begin(), f.px.end());
+      if (page == 0) save(f, "treasures-cat-star-used");
+      m.showTreasures(never, 8600);
+      drawScreen(f.c, m.state(), styleFor(cat), 8600);
+      differs = differs || !std::equal(usedPx.begin(), usedPx.end(), f.px.begin());
+    }
+    CHECK(differs);
+  }
 
   // A gold find's card (finds.h's pickGold): the gold toy, shining, and its name in gold.
   FindView fv;

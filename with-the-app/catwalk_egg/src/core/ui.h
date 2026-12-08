@@ -312,6 +312,7 @@ enum class Bar {
   HomeEgg, InfoEgg,  // an unhatched egg's home (INFO, and SHAKE beside it) and INFO (BACK, no PAIR box)
   Picker,  // a cat's toy picker: its toys, BACK, and the next page
   TradeCard,  // a treasure's trade card: BACK and TRADE
+  TreasurePairs,  // a cat's TREASURES: as Treasures, its page arrows only above the pairs
 };
 constexpr int kScreenW = 240, kScreenH = 280;
 constexpr int kBarTop = 200;

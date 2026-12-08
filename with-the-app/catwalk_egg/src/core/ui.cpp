@@ -59,9 +59,10 @@ Key keyAt(Bar bar, int x, int y) {
   if (y < kBarTop) {
     if (int rows = tileRows(bar)) return tileAt(bar, y * rows / kBarTop * 2 + x * 2 / kScreenW);
     switch (bar) {
-      case Bar::Treasures:  // above a cat's pairs, and the dog's places
+      case Bar::Treasures:  // above the places, as far down as the arrows are drawn
+      case Bar::TreasurePairs:  // a cat's pairs start higher
       case Bar::Toys:
-        if (y >= (bar == Bar::Treasures ? kGoldPairTop : kTreasureTop)) return Key::None;
+        if (y >= (bar == Bar::TreasurePairs ? kGoldPairTop : kTreasureTop)) return Key::None;
         return x < kPageArrowW ? Key::PrevPage : x >= kScreenW - kPageArrowW ? Key::NextPage : Key::None;
       case Bar::RemindersDog: return y < kBarTop / 2 ? Key::RemindWalk : Key::RemindFood;
       case Bar::RemindersCat: return y < kBarTop / 2 ? Key::RemindFood : Key::RemindLitter;
@@ -96,7 +97,8 @@ Key keyAt(Bar bar, int x, int y) {
     case Bar::RingFood: return x < kScreenW / 2 ? Key::Feed : Key::Later;
     case Bar::RingLitter: return x < kScreenW / 2 ? Key::Litter : Key::Later;
     case Bar::RingWalk: return x >= kScreenW / 2 ? Key::Later : Key::None;  // HOLD BOOT TO WALK beside it
-    case Bar::Treasures: return x < kScreenW / 3 ? Key::Back : x >= kScreenW * 2 / 3 ? Key::Trade : Key::None;
+    case Bar::Treasures:
+    case Bar::TreasurePairs: return x < kScreenW / 3 ? Key::Back : x >= kScreenW * 2 / 3 ? Key::Trade : Key::None;
     case Bar::None: break;
     default: return x < kScreenW / 3 ? Key::Back : Key::None;  // BACK, with the page's name beside it
   }
