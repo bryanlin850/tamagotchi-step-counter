@@ -392,6 +392,22 @@ TEST(he_counts_steps_towards_the_goal_set_while_hatching) {
   e.ui.shot("18-home-steps");
 }
 
+// His streak: a day is kept at its goal (or with his mood bar full), and stays kept.
+TEST(a_day_at_its_goal_keeps_his_streak) {
+  fake::Storage s;
+  Egg e(s);
+  hatch(e);
+  e.tick(App::kRefreshMs);
+  CHECK_EQ(e.ui.idle.streak, 0u);
+  CHECK(!e.ui.idle.streakAtRisk);  // nothing to lose
+  e.steps.count = 10000;
+  e.tick(1000);
+  e.tick(App::kRefreshMs);
+  CHECK_EQ(e.ui.idle.streak, 1u);
+  CHECK(!e.ui.idle.streakAtRisk);
+  e.ui.shot("18b-home-streak");
+}
+
 TEST(menu_has_time_and_height_and_no_radio) {
   fake::Storage s;
   Egg e(s);

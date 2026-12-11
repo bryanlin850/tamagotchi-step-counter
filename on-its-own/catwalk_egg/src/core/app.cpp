@@ -528,7 +528,10 @@ IdleView App::idleView() {
   }
   v.moving = stepsSeen_ && nowMs_ - lastStepMs_ < kMovingMs;
   if (v.moving) v.stepMs = d_.steps.stepMs();  // he trots in step with whoever carries him
+  checkFull(nowMs_);  // care just done may have filled his bar
   v.streak = valid ? log_.streak(localDay(now, 0)) : 0;
+  const bool kept = valid && log_.today().day == localDay(now, 0) && log_.today().kept();
+  v.streakAtRisk = valid && v.streak > 0 && !kept && v.localTimeS >= kStreakWarnHour * 3600;
   v.fedAtS = log_.today().met() ? fedAtS_ : -1;
   if (fedPending_ && screenOn_ && mode_ == Mode::Idle && !repainting_) {  // FED! once, for whoever looks first
     v.fed = true;
@@ -592,7 +595,19 @@ void App::pollDay(uint32_t nowMs) {
   }
   // Steps, or a lower goal, or steps from before the clock was set.
   if (!metWas && log_.today().met()) reachedGoal(nowMs);
+  checkFull(nowMs);
   findsForGoal();  // 25, 50, 75 and 100 % of the goal each bring something
+}
+
+void App::checkFull(uint32_t nowMs) {
+  const StepDay& t = log_.today();
+  // Also at the goal, so a goal raised later in the day doesn't take the day back.
+  if (!d_.clock.valid() || t.day != today() || t.full) return;
+  if (!catKeepsStreak(t.steps, t.goal, careDoneToday(), gameHeartsToday())) return;
+  log_.markFull();
+  d_.storage.saveStepToday(log_);
+  todayDirty_ = false;
+  todaySavedMs_ = nowMs;
 }
 
 // A chirp now and FED! for whoever looks next.

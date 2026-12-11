@@ -15,14 +15,14 @@ There are two versions of the firmware. Pick one:
 | Your steps | On the egg and in the app | On the egg |
 | Settings | In the app or on the egg | On the egg |
 | New versions | The egg updates itself over Wi-Fi | Flash it again over USB |
-| Version | 1.1.0 | 1.0.9 |
+| Version | 1.1.0 | 1.0.10 |
 
 - **With the app** is the one I keep working on. It pairs with CatWalk over Bluetooth and syncs over
   Wi-Fi. The app is in testing and isn't on the App Store yet: for now the way to get it is the
   guide's [flasher](https://techbryan.com/tamagotchi-guide/flash), which shows how once it has put
   this firmware on your egg.
 - **On its own** needs no phone, no account and no Wi-Fi. The egg paints its cat itself. It stays as
-  it is at 1.0.9.
+  it is, apart from small updates: it is at 1.0.10, which adds streaks.
 
 You can move an egg from one to the other, but it starts over as a new egg with a new cat each time.
 

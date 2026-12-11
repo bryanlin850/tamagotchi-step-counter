@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+#include "toys.h"  // kMaxGameHearts
+
 namespace luna {
 
 const char* moodName(Mood m) {
@@ -55,6 +57,16 @@ Mood catMoodOf(int blocks) {
          : blocks > kCatMoodBlocks / 2   ? Mood::Content
          : blocks > kCatMoodBlocks / 4   ? Mood::Restless
                                          : Mood::Sad;
+}
+
+bool catKeepsStreak(uint32_t stepsToday, uint32_t goal, uint8_t careDone, uint8_t gameHearts) {
+  if (!goal) return false;
+  if (stepsToday >= goal) return true;
+  const int steps = kCatMoodStart + static_cast<int>(static_cast<uint64_t>(stepsToday) *
+                                                     (kCatMoodBlocks - kCatMoodStart) / goal);
+  int care = std::min<int>(gameHearts, 2 * kMaxGameHearts);
+  for (CatCare c : {CatCare::Feed, CatCare::Clean}) care += careDone & careBit(c) ? 1 : 0;
+  return steps + care >= kCatMoodBlocks;
 }
 
 Mood catMoodFor(int32_t localTimeS, uint32_t stepsToday, uint32_t goal, bool pairedToday) {

@@ -12,8 +12,12 @@ namespace luna {
 
 namespace {
 
-constexpr uint8_t kTodayMagic[4] = {'L', 'S', 'T', 1};  // the last byte is the format version
-constexpr uint8_t kLogMagic[4] = {'L', 'S', 'L', 1};
+// The last byte is the format version: 2 adds a day's `full` (10 December 2026). Version 1 still
+// loads, with no day full, so an update keeps the steps.
+constexpr uint8_t kTodayMagic[4] = {'L', 'S', 'T', 2};
+constexpr uint8_t kLogMagic[4] = {'L', 'S', 'L', 2};
+constexpr uint8_t kTodayMagicV1[4] = {'L', 'S', 'T', 1};
+constexpr uint8_t kLogMagicV1[4] = {'L', 'S', 'L', 1};
 
 int slotFor(int32_t day) { return ((day % StepLog::kRecentDays) + StepLog::kRecentDays) % StepLog::kRecentDays; }
 
@@ -36,6 +40,7 @@ class Writer {
     if (n_ + n <= cap_) memcpy(p_ + n_, b, n);
     n_ += n;
   }
+  void u8(uint8_t v) { bytes(&v, 1); }
   void u16(uint16_t v) {
     uint8_t b[2] = {static_cast<uint8_t>(v), static_cast<uint8_t>(v >> 8)};
     bytes(b, 2);
@@ -51,6 +56,7 @@ class Writer {
     u32(d.steps);
     u32(d.goal);
     for (uint16_t h : d.hours) u16(h);
+    u8(d.full ? 1 : 0);
   }
   // The CRC of everything so far; the length, or 0 when it didn't fit.
   size_t finish() {
@@ -72,6 +78,14 @@ class Reader {
     if (take(4) && memcmp(p_ + at_ - 4, m, 4) != 0) ok_ = false;
     return ok_;
   }
+  // The current format or the one before it (`v1_`: days without `full`).
+  bool magic(const uint8_t (&m)[4], const uint8_t (&v1)[4]) {
+    if (!take(4)) return false;
+    v1_ = memcmp(p_ + at_ - 4, v1, 4) == 0;
+    if (!v1_ && memcmp(p_ + at_ - 4, m, 4) != 0) ok_ = false;
+    return ok_;
+  }
+  uint8_t u8() { return take(1) ? p_[at_ - 1] : 0; }
   uint16_t u16() { return take(2) ? static_cast<uint16_t>(p_[at_ - 2] | p_[at_ - 1] << 8) : 0; }
   uint32_t u32() {
     if (!take(4)) return 0;
@@ -85,6 +99,7 @@ class Reader {
     d.steps = u32();
     d.goal = u32();
     for (uint16_t& h : d.hours) h = u16();
+    d.full = !v1_ && u8() == 1;
   }
   // Everything was read, and the CRC after it matches.
   bool finish() {
@@ -102,6 +117,7 @@ class Reader {
   const uint8_t* p_;
   size_t len_, at_ = 0;
   bool ok_ = true;
+  bool v1_ = false;
 };
 
 }  // namespace
@@ -154,8 +170,8 @@ void StepLog::close() {
 
   closedSteps_ += d.steps;
   closedDays_++;
-  if (d.met()) {
-    closedMet_++;
+  if (d.met()) closedMet_++;
+  if (d.kept()) {
     streak_ = static_cast<uint16_t>((lastClosed_ == d.day - 1 ? streak_ : 0) + 1);
     best_ = std::max(best_, streak_);
   } else {
@@ -200,9 +216,15 @@ StepDay StepLog::onDay(int32_t day) const {
   return out;
 }
 
+bool StepLog::markFull() {
+  if (today_.day < 0 || today_.full) return false;
+  today_.full = true;
+  return true;
+}
+
 uint32_t StepLog::streak(int32_t today) const {
   uint32_t s = lastClosed_ == today - 1 ? streak_ : 0;
-  if (today_.day == today && today_.met()) s++;
+  if (today_.day == today && today_.kept()) s++;
   return s;
 }
 
@@ -239,7 +261,7 @@ bool StepLog::deserializeToday(const uint8_t* in, size_t len) {
   Reader r(in, len);
   StepDay d;
   uint32_t undated = 0;
-  if (r.magic(kTodayMagic)) {
+  if (r.magic(kTodayMagic, kTodayMagicV1)) {
     r.day(d);
     undated = r.u32();
   }
@@ -254,7 +276,7 @@ bool StepLog::deserializeToday(const uint8_t* in, size_t len) {
 bool StepLog::deserializeLog(const uint8_t* in, size_t len) {
   // Read in place (the log is too big for a copy on the loop's stack); today is loaded apart.
   Reader r(in, len);
-  size_t n = r.magic(kLogMagic) ? r.u16() : 0;
+  size_t n = r.magic(kLogMagic, kLogMagicV1) ? r.u16() : 0;
   bool ok = r.ok() && n <= kPendingMax;
   pendingCount_ = ok ? n : 0;
   for (size_t i = 0; i < pendingCount_; i++) {

@@ -30,7 +30,9 @@ Older board revisions use other pins for the power latch, the buzzer and the clo
   brings a whole new cat (three times), KEEP keeps it. Then pick its bow tie, your daily goal
   (5,000 to 30,000 steps), food and litter reminders (off unless you turn them on), your height (for
   the distance walked), and today's date and time. The egg cracks open and it comes out.
-- **Home:** the mood bar, the time and battery, and your steps for the day. Tap to pet it.
+- **Home:** the mood bar, your streak, the time and battery, and your steps for the day. Tap to pet it.
+  A day keeps the streak when you reach your goal or fill the mood bar; from 6 PM a red "!" on the
+  flame means today hasn't kept it yet.
   MENU has STATS, TREASURES, REMINDERS, DAILY GOAL, TIME, HEIGHT, UNITS and SOUND. CARE has FEED
   (shake the egg to fill the bowl), CLEAN LITTER, FETCH and PLAY. INFO shows the battery, age
   and the firmware, and RESET EGG starts over with a new egg (your steps stay).

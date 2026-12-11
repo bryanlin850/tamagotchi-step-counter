@@ -27,7 +27,10 @@ struct StepDay {
   uint32_t steps = 0;
   uint32_t goal = 0;        // the goal in force that day
   uint16_t hours[24] = {};  // steps in each local hour; they may add up to less than `steps`
+  bool full = false;        // the day kept his streak when it was looked at (catKeepsStreak); stays
   bool met() const { return goal && steps >= goal; }
+  // The day keeps the streak: the goal met, or kept earlier (the bar full, or a lower goal met).
+  bool kept() const { return met() || full; }
 };
 
 class StepLog {
@@ -35,8 +38,8 @@ class StepLog {
   static constexpr size_t kPendingMax = 60;          // finished days waiting to go up; then the oldest go
   static constexpr int kRecentDays = 7;              // for the stats screen
   static constexpr uint32_t kMaxDaySteps = 150000;   // the backend's limit for a day
-  static constexpr size_t kTodayBlobBytes = 72;
-  static constexpr size_t kRowBytes = 60;
+  static constexpr size_t kTodayBlobBytes = 73;
+  static constexpr size_t kRowBytes = 61;
   static constexpr size_t kMaxLogBlobBytes = 6 + kPendingMax * kRowBytes + kRecentDays * 12 + 20 + 4;
 
   // Brings today up to `now`: at local midnight the day closes and a new one starts, with `goal`
@@ -59,7 +62,10 @@ class StepLog {
 
   // The row for a day of the last week (today's included); an empty one for a day with none.
   StepDay onDay(int32_t day) const;
-  // Days in a row with the goal met, up to today: today joins once it is met.
+  // Today keeps the streak (the goal met or his mood bar full), and stays kept. True when that is new
+  // (save today then).
+  bool markFull();
+  // Days in a row that kept the streak (StepDay::kept), up to today: today joins once it is kept.
   uint32_t streak(int32_t today) const;
   uint32_t bestStreak(int32_t today) const;
   uint32_t daysMet() const { return closedMet_ + (today_.met() ? 1 : 0); }
@@ -96,7 +102,7 @@ class StepLog {
   uint32_t closedSteps_ = 0;    // every finished day
   uint32_t closedDays_ = 0;
   uint32_t closedMet_ = 0;
-  uint16_t streak_ = 0;  // days in a row met, ending at lastClosed_
+  uint16_t streak_ = 0;  // days in a row kept, ending at lastClosed_
   uint16_t best_ = 0;
   int32_t lastClosed_ = -1;
 };

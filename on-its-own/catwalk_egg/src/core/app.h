@@ -104,6 +104,7 @@ class App {
   static constexpr uint32_t kRefreshMs = 1000;    // his idle screen, while lit
   static constexpr uint32_t kTouchGapMs = 60;     // a touch chip sample can drop out mid-touch
   static constexpr uint32_t kDayPollMs = 1000;            // steps into the log, whenever awake
+  static constexpr int32_t kStreakWarnHour = 18;          // from 6 PM, a "!" on a streak today hasn't kept
   static constexpr uint32_t kTodaySaveMs = 10 * 60000;    // while steps come in
   static constexpr uint32_t kTimeSaveMs = 10 * 60000;     // the clock's time, for DATE after it is lost
   static constexpr uint32_t kMovingMs = 3000;             // steps this recent: the cat trots
@@ -260,6 +261,9 @@ class App {
   void startCounting(uint32_t nowMs);
   void pollDay(uint32_t nowMs);
   void reachedGoal(uint32_t nowMs);
+  // The day keeps his streak (catKeepsStreak: the goal met, or his mood bar filled from what the day
+  // earned). Kept with today's row, whatever the goal becomes later.
+  void checkFull(uint32_t nowMs);
   void updateCat(uint32_t nowMs, bool idle, bool pressing);
   bool flatBatteryOff(uint32_t nowMs, bool pressing);
   // Games and finds (app_games.cpp).
