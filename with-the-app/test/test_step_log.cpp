@@ -4,6 +4,7 @@
 #include "../catwalk_egg/src/core/civil_time.h"
 #include "../catwalk_egg/src/core/mood.h"
 #include "../catwalk_egg/src/core/step_log.h"
+#include "../catwalk_egg/src/core/walk_queue.h"  // crc32
 #include "check.h"
 
 using namespace luna;
@@ -372,4 +373,114 @@ TEST(on_the_day_he_is_paired_the_cat_starts_content_whatever_the_hour) {
   CHECK(catMoodFor(h(23, 30), 10000, goal, true) == Mood::Happy);  // fed once the goal is met
   CHECK(catMoodFor(-1, 0, goal, true) == Mood::Content);
   CHECK(catMoodFor(h(22), 0, goal) == Mood::Sad);  // any other day
+}
+
+// Streaks (Bryan, 10 December 2026): a day keeps the streak at its goal or with his mood bar full.
+TEST(a_full_bar_keeps_the_streak_like_the_goal_and_stays) {
+  StepLog log;
+  const int32_t d0 = dayOf(2026, 12, 1);
+  day(log, d0, 10000);
+  log.settle(at(d0 + 1, 12), 10000);
+  log.add(7000, at(d0 + 1, 12));
+  CHECK_EQ(log.streak(d0 + 1), 1u);  // yesterday's
+  CHECK(log.markFull());
+  CHECK(!log.markFull());  // once
+  CHECK(log.today().kept() && !log.today().met());
+  CHECK_EQ(log.streak(d0 + 1), 2u);
+  log.settle(at(d0 + 2, 0, 1), 10000);
+  CHECK(!log.today().full);  // a new day starts empty
+  CHECK(log.pending(1).full);
+  CHECK_EQ(log.streak(d0 + 2), 2u);
+  CHECK_EQ(log.daysMet(), 1u);  // days fed are still the goal's
+  day(log, d0 + 2, 500);
+  CHECK_EQ(log.streak(d0 + 3), 0u);
+  CHECK_EQ(log.bestStreak(d0 + 3), 2u);
+}
+
+TEST(the_rule_counts_the_bar_from_what_the_day_earned) {
+  const uint8_t feedClean = careBit(CatCare::Feed) | careBit(CatCare::Clean);
+  CHECK(catKeepsStreak(12000, 12000, 0, 0));
+  CHECK(!catKeepsStreak(11999, 12000, 0, 0));
+  // 4 + 8 twelfths + FEED, CLEAN and a treasure in each game.
+  CHECK(catKeepsStreak(8000, 12000, feedClean, 2));
+  CHECK(!catKeepsStreak(7999, 12000, feedClean, 2));
+  // Gold toys: 3 a game, so a third of the goal.
+  CHECK(catKeepsStreak(4000, 12000, feedClean, 6));
+  CHECK(!catKeepsStreak(3999, 12000, feedClean, 6));
+  CHECK(!catKeepsStreak(3999, 12000, feedClean, 200));  // no more than 6 hearts count
+  CHECK(!catKeepsStreak(0, 12000, feedClean, 6));
+  // FETCH and PLAY's own marks add nothing: their hearts do.
+  CHECK(!catKeepsStreak(8000, 12000, feedClean | careBit(CatCare::Fetch) | careBit(CatCare::Play), 0));
+  CHECK(!catKeepsStreak(100, 0, feedClean, 6));
+  // The bar he shows on his first day starts higher; the streak doesn't.
+  CHECK_EQ(catFeelingFor(10 * 3600, 0, 12000, true, feedClean, 6).blocks, 16);
+  CHECK(!catKeepsStreak(0, 12000, feedClean, 6));
+}
+
+TEST(the_backends_longer_streak_is_taken_up_to_yesterday) {
+  StepLog log;
+  const int32_t d0 = dayOf(2026, 12, 1);
+  day(log, d0, 10000);
+  log.settle(at(d0 + 1, 9), 10000);
+  CHECK_EQ(log.streak(d0 + 1), 1u);
+  CHECK(!log.adoptStreak(d0, 1));         // no longer than the egg's
+  CHECK(!log.adoptStreak(d0 + 1, 9));     // never today
+  CHECK(!log.adoptStreak(d0 - 1, 9));     // nor a day before yesterday
+  CHECK(log.adoptStreak(d0, 12));
+  CHECK_EQ(log.streak(d0 + 1), 12u);
+  CHECK_EQ(log.bestStreak(d0 + 1), 12u);
+  // An egg flashed afresh has no days at all: it takes it too, and today builds on it.
+  StepLog fresh;
+  fresh.settle(at(d0 + 1, 9), 10000);
+  CHECK(fresh.adoptStreak(d0, 5));
+  fresh.add(10000, at(d0 + 1, 10));
+  CHECK_EQ(fresh.streak(d0 + 1), 6u);
+  fresh.settle(at(d0 + 2, 0, 1), 10000);
+  CHECK_EQ(fresh.streak(d0 + 2), 6u);
+  CHECK_EQ(fresh.pendingCount(), 1u);  // only the day it counted goes up
+}
+
+TEST(full_survives_a_power_cycle_and_the_last_format_still_loads) {
+  auto log = std::make_unique<StepLog>();
+  const int32_t d0 = dayOf(2026, 12, 1);
+  log->settle(at(d0, 12), 10000);
+  log->add(8000, at(d0, 12));
+  log->markFull();
+  log->settle(at(d0 + 1, 0, 1), 10000);
+  log->add(6000, at(d0 + 1, 9));
+  log->markFull();
+  uint8_t logBlob[StepLog::kMaxLogBlobBytes], todayBlob[StepLog::kTodayBlobBytes];
+  size_t logLen = log->serializeLog(logBlob, sizeof(logBlob));
+  size_t todayLen = log->serializeToday(todayBlob, sizeof(todayBlob));
+  auto back = std::make_unique<StepLog>();
+  CHECK(back->deserializeLog(logBlob, logLen));
+  CHECK(back->deserializeToday(todayBlob, todayLen));
+  CHECK(back->pending(0).full);
+  CHECK(back->today().full);
+  CHECK_EQ(back->streak(d0 + 1), 2u);
+
+  // Firmware before streaks wrote version 1: the same, a byte less a day. It loads, nothing full.
+  auto v1 = [](const uint8_t* in, size_t len, size_t head, size_t rows, uint8_t* out) {
+    size_t n = 0;
+    for (size_t i = 0; i < len - 4; i++) {
+      const bool fullByte = i >= head && i < head + rows * StepLog::kRowBytes && (i - head) % StepLog::kRowBytes == StepLog::kRowBytes - 1;
+      if (!fullByte) out[n++] = in[i];
+    }
+    out[3] = 1;
+    const uint32_t crc = crc32(out, n);
+    for (int i = 0; i < 4; i++) out[n++] = static_cast<uint8_t>(crc >> (8 * i));
+    return n;
+  };
+  uint8_t oldLog[StepLog::kMaxLogBlobBytes], oldToday[StepLog::kTodayBlobBytes];
+  size_t oldLogLen = v1(logBlob, logLen, 6, back->pendingCount(), oldLog);
+  size_t oldTodayLen = v1(todayBlob, todayLen, 4, 1, oldToday);
+  CHECK_EQ(oldTodayLen, StepLog::kTodayBlobBytes - 1);
+  auto old = std::make_unique<StepLog>();
+  CHECK(old->deserializeLog(oldLog, oldLogLen));
+  CHECK(old->deserializeToday(oldToday, oldTodayLen));
+  CHECK_EQ(old->pendingCount(), 1u);
+  CHECK_EQ(old->pending(0).steps, 8000u);
+  CHECK(!old->pending(0).full);
+  CHECK_EQ(old->today().steps, 6000u);
+  CHECK(!old->today().full);
 }

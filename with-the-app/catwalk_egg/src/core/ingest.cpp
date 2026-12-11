@@ -82,6 +82,7 @@ void buildIngestBody(const IngestRequest& req, std::string& out) {
       o["goal"] = d.goal;
       JsonArray hours = o["hours"].to<JsonArray>();
       for (uint16_t h : d.hours) hours.add(h);
+      if (d.full) o["full"] = true;  // the day kept the streak (the goal met, or his mood bar full)
     }
   }
   bool anySetting = req.sendGoal;
@@ -304,6 +305,12 @@ bool parseIngestResponse(const std::string& body, IngestResponse& out) {
     if (parseDay(v | static_cast<const char*>(nullptr), day)) out.acceptedDays.push_back(day);
   for (JsonVariant v : doc["rejected_days"].as<JsonArray>())
     if (parseDay(v["day"] | static_cast<const char*>(nullptr), day)) out.rejectedDays.push_back(day);
+  JsonVariantConst streak = doc["streak"];
+  if (streak["days"].is<uint32_t>() && parseDay(streak["day"] | static_cast<const char*>(nullptr), day)) {
+    out.hasStreak = true;
+    out.streakDay = day;
+    out.streakDays = streak["days"].as<uint32_t>();
+  }
   return true;
 }
 

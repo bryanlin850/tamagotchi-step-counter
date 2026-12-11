@@ -47,7 +47,7 @@ struct DeviceConfig {
   bool sound = true;  // set on the egg: SOUND on MENU, off mutes every beep and ring
   uint32_t stepGoal = 10000;  // a cat's steps a day
   // The local hour the backend may nudge about a hungry cat; the egg syncs just before it.
-  uint8_t nudgeHour = 19;
+  uint8_t nudgeHour = 18;  // 6 PM (Bryan, 10 December 2026; was 7 PM)
   // When the egg was last paired, in UTC seconds, as the backend's devices.paired_at: on that local
   // day a cat starts content and is never behind or asleep (catFeelingFor). 0 = never; kPairedBeforeClock = paired
   // while the clock wasn't set yet. The sync just after pairing puts in the time it got from the

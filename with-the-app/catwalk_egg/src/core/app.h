@@ -423,6 +423,9 @@ class App {
   void setPetFromApp(Pet p, uint32_t nowMs);
   void pollDay(uint32_t nowMs);
   void reachedGoal(uint32_t nowMs);
+  // A cat's day keeps his streak (catKeepsStreak: the goal met, or his mood bar filled from what the
+  // day earned). Kept with today's row, whatever the goal becomes later, and synced soon.
+  void checkFull(uint32_t nowMs);
   void updateCat(uint32_t nowMs, bool idle, bool pressing);
   bool flatBatteryOff(uint32_t nowMs, bool pressing);
   bool catSyncDue(uint32_t nowMs);

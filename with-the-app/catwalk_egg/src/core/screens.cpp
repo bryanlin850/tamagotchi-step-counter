@@ -760,8 +760,9 @@ void catSyncBadge(Canvas& c, const Theme& th, const ScreenState& s, uint32_t t, 
 }
 
 
-// His mood bar's place, under the clock (moodBar below).
-constexpr int kMoodBarTop = 25, kMoodBarHigh = 14;
+// His mood bar's place, under the clock (moodBar below), a little left of the middle to leave room
+// for his streak on its right (streakBadge).
+constexpr int kMoodBarTop = 25, kMoodBarHigh = 14, kMoodBarShift = 16;
 
 // Off the charger at kLowBatteryPct or under (and until 18 %, App::chargeMeShown): he asks to be charged.
 bool lowBattery(const IdleView& v) { return v.chargeMe && !v.charging; }
@@ -812,7 +813,7 @@ void moodBar(Canvas& c, const Theme& th, const ScreenState& s, uint32_t t, Next&
   if (v.update == UpdateNotice::Banner) return;
   constexpr int kBlock = 6, kGap = 2, kHigh = kMoodBarHigh, kLead = 20, kTop = kMoodBarTop;
   constexpr int kWide = kLead + kCatMoodBlocks * (kBlock + kGap) + kGap;
-  const int x = W / 2 - kWide / 2;
+  const int x = W / 2 - kWide / 2 - kMoodBarShift;
   const bool asleep = v.mood == Mood::Sleeping;
   const Icon& icon = asleep ? kMoodSleepIcon : kMoodHeartIcon;
   const int iy = kTop + (kHigh - icon.h * 2) / 2;
@@ -831,6 +832,38 @@ void moodBar(Canvas& c, const Theme& th, const ScreenState& s, uint32_t t, Next&
   c.rect(x + kLead, kTop, kWide - kLead, kHigh, th.text);
   for (int i = 0; i < kCatMoodBlocks; i++)
     c.rect(x + kLead + kGap + i * (kBlock + kGap), kTop + kGap, kBlock, kHigh - 2 * kGap, i < lits ? lit : kMoodEmpty);
+}
+
+// His streak (Bryan, 10 December 2026), right of his mood bar: a flame and the days in a row. From the
+// evening nudge's hour with today not kept yet, a "!" on the flame (Bryan's pick). Not under UPDATE READY.
+const char* const kFlameRows[] = {"...#...", "..##...", "..###..", ".#####.", ".#####.", "#######", "#######", ".#####."};
+const char* const kFlameCoreRows[] = {".......", ".......", ".......", ".......", "....#..", "..###..", "..###..", "..###.."};
+const Icon kFlameIcon = makeIcon(kFlameRows), kFlameCoreIcon = makeIcon(kFlameCoreRows);
+constexpr uint16_t kFlame = rgb565(0xf88830), kFlameCore = rgb565(0xf8d838);
+// The "!": a red badge with a white mark, in the screen's own pixel, on the flame's top right.
+const char* const kAlertInkRows[] = {"....######....", "..##########..", ".############.", ".############.", "##############", "##############", "##############", "##############", "##############", "##############", ".############.", ".############.", "..##########..", "....######...."};
+const char* const kAlertRows[] = {"............", "...######...", "..########..", ".##########.", ".##########.", ".##########.", ".##########.", ".##########.", ".##########.", "..########..", "...######...", "............"};
+const char* const kAlertMarkRows[] = {"............", "............", ".....##.....", ".....##.....", ".....##.....", ".....##.....", ".....##.....", "............", ".....##.....", ".....##.....", "............", "............"};
+const Icon kAlertInk = makeIcon(kAlertInkRows), kAlert = makeIcon(kAlertRows), kAlertMark = makeIcon(kAlertMarkRows);
+constexpr uint16_t kAlertRed = rgb565(0xe83040);
+
+void streakBadge(Canvas& c, const Theme& th, const IdleView& v) {
+  if (v.update == UpdateNotice::Banner) return;
+  char text[12];
+  snprintf(text, sizeof(text), "%lu", static_cast<unsigned long>(std::min<uint32_t>(v.streak, 999)));
+  constexpr int kBarRight = W / 2 + (20 + kCatMoodBlocks * 8 + 2) / 2 - kMoodBarShift;
+  const int x = kBarRight + 6, y = kMoodBarTop - 1;
+  for (int dy = -2; dy <= 2; dy += 2)
+    for (int dx = -2; dx <= 2; dx += 2)
+      if (dx || dy) c.icon(kFlameIcon, x + dx, y + dy, th.text);
+  c.icon(kFlameIcon, x, y, kFlame);
+  c.icon(kFlameCoreIcon, x, y, kFlameCore);
+  if (v.streakAtRisk) {
+    c.icon(kAlertInk, x + 4, y - 6, th.text, 1);
+    c.icon(kAlert, x + 5, y - 5, kAlertRed, 1);
+    c.icon(kAlertMark, x + 5, y - 5, rgb565(0xffffff), 1);
+  }
+  c.text(kSmall, 2, x + 19, kMoodBarTop + kMoodBarHigh - 1, text, th.text);
 }
 
 // What his care was worth, in a small speech bubble up to his left, under his mood bar (lower under
@@ -931,6 +964,7 @@ void drawCatIdle(Canvas& c, const ScreenState& s, const ScreenStyle& st, uint32_
       careBubble(c, th, v.careDue, v.update == UpdateNotice::Banner, t, next, kMoodBarTop + kMoodBarHigh + 5);
   }
   moodBar(c, th, s, t, next);
+  streakBadge(c, th, v);
   const bool gain = gaining(s, t);
   if (gain) {  // his +1 moment has CHARGE ME!'s place for its few seconds
     next.at(t, s.gainSinceMs + kGainShowMs);

@@ -48,7 +48,10 @@ struct IdleView {
   uint32_t stepMs = 0;  // while he trots, the pace he keeps step with (WalkingView::stepMs); 0 = not known
   bool fed = false;     // the first view since the goal was met with nobody looking: FED!
   bool refresh = false; // the same idle screen with new numbers: a sync badge and FED! stay
-  uint32_t streak = 0;  // days in a row with the goal met, today's included
+  uint32_t streak = 0;  // days in a row that kept the streak (goal met or mood bar full), today's included
+  // From the nudge hour on (DeviceConfig::nudgeHour, when the backend's evening nudge may come) with a
+  // streak to lose and today not kept yet: a "!" on the flame.
+  bool streakAtRisk = false;
   int32_t fedAtS = -1;  // local seconds since midnight when today's goal was met; -1 = not known
   bool charging = false;  // on the charger (battery.h): a bolt, not batteryPct, which reads high
   bool chargeMe = false;  // the cat says CHARGE ME! (App: kLowBatteryPct down, until 18 %)

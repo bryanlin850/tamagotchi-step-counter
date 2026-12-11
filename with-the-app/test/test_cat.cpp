@@ -284,7 +284,7 @@ TEST(a_tap_on_fed_only_ends_it) {
 }
 
 TEST(a_sync_ten_minutes_before_the_nudge_hour) {
-  CatRig r(18, 40);  // the nudge is at 19:00
+  CatRig r(17, 40);  // the nudge is at 18:00
   r.boot();
   r.dark();
   r.idle(8 * 60000);
@@ -512,6 +512,36 @@ TEST(midnight_closes_the_day_and_the_next_sync_sends_both) {
   r.run(50);
   CHECK_EQ(r.net.bodies.size(), before + 1);
   CHECK_EQ(r.daysSent(before), 2u);
+}
+
+TEST(the_flame_warns_from_the_nudge_hour_while_the_streak_is_at_risk) {
+  CatRig r(23, 0);
+  r.storage.config.nudgeHour = 19;
+  r.boot();
+  r.steps.count = 10000;
+  r.run(1100);
+  CHECK_EQ(r.ui.idle.streak, 1u);
+  CHECK(!r.ui.idle.streakAtRisk);  // past 7 PM, but kept
+  r.t.epoch += 19 * 3600;          // the next day, 6 PM: not yet
+  r.run(1100);
+  CHECK_EQ(r.ui.idle.streak, 1u);
+  CHECK(!r.ui.idle.streakAtRisk);
+  r.t.epoch += 3600;  // 7 PM, nothing walked
+  r.run(1100);
+  CHECK(r.ui.idle.streakAtRisk);
+  r.steps.count = 20000;  // the goal: kept
+  r.run(1100);
+  CHECK_EQ(r.ui.idle.streak, 2u);
+  CHECK(!r.ui.idle.streakAtRisk);
+}
+
+TEST(no_streak_to_lose_no_warning) {
+  CatRig r(21, 0);
+  r.storage.config.nudgeHour = 19;
+  r.boot();
+  r.run(1100);
+  CHECK_EQ(r.ui.idle.streak, 0u);
+  CHECK(!r.ui.idle.streakAtRisk);
 }
 
 TEST(a_cats_stats_show_the_week_of_steps) {

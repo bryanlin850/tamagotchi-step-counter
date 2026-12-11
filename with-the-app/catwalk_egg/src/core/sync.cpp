@@ -377,6 +377,7 @@ SyncResult runSync(Network& net, Clock& clock, WalkQueue& queue, DeviceConfig& c
       for (int32_t day : parsed.rejectedDays)
         if (day != days->today().day && days->removePending(day)) r.daysDropped++;
       if (r.daysUploaded || r.daysDropped) r.daysChanged = true;
+      if (parsed.hasStreak && days->adoptStreak(parsed.streakDay, parsed.streakDays)) r.daysChanged = true;
       attemptedDays.insert(attemptedDays.end(), batchDays.begin(), batchDays.end());
     }
 

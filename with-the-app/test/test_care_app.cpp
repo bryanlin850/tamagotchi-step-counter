@@ -214,6 +214,23 @@ TEST(a_dog_edits_walks_and_food_and_a_cat_food_and_litter) {
   CHECK(list(cat.ui.menu.times) == (std::vector<uint16_t>{hm(20)}));
 }
 
+// Kept at the goal, a day stays kept when the goal is raised after (contract section 14).
+TEST(a_goal_raised_after_it_was_met_doesnt_take_the_day_back) {
+  Rig r(Pet::Cat);
+  r.boot();
+  r.steps.count = 10000;
+  r.run(1100);
+  CHECK(r.app->stepLog().today().met());
+  CHECK(r.app->stepLog().today().full);
+  r.pressBoot();
+  r.tap(kCatGoal);  // DAILY GOAL
+  r.tap(kGoalPlus);
+  CHECK_EQ(r.app->stepLog().today().goal, 11000u);
+  CHECK(!r.app->stepLog().today().met());
+  CHECK(r.app->stepLog().today().kept());
+  CHECK_EQ(r.app->stepLog().streak(r.app->stepLog().today().day), 1u);
+}
+
 TEST(a_cats_daily_goal_moves_by_a_thousand_from_five_to_thirty_thousand) {
   Rig r(Pet::Cat);
   r.boot();

@@ -62,4 +62,11 @@ CatFeeling catFeelingFor(int32_t localTimeS, uint32_t stepsToday, uint32_t goal,
 Mood catMoodFor(int32_t localTimeS, uint32_t stepsToday, uint32_t goal, bool pairedToday = false);
 Mood catMoodOf(int blocks);  // awake
 
+// Whether the day keeps his streak (Bryan, 10 December 2026): the goal met, or his mood bar full from
+// what the day earned: the morning's kCatMoodStart, a block for each twelfth of the goal, the day's
+// FEED and CLEAN and his games' hearts. Never the head start of his first day (kCatFirstDayStart),
+// and never whether he is behind or asleep, so a day once kept stays kept. The backend
+// (cat_keeps_streak) and the app (CatFeeling.keepsStreak) count it the same.
+bool catKeepsStreak(uint32_t stepsToday, uint32_t goal, uint8_t careDone, uint8_t gameHearts);
+
 }  // namespace luna

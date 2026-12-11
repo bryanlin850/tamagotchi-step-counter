@@ -134,6 +134,11 @@ struct IngestResponse {
   int nudgeHour = 0;
   std::vector<int32_t> acceptedDays;  // local day numbers
   std::vector<int32_t> rejectedDays;
+  // "streak": a cat's days in a row that kept the streak, as the backend counts them, ending on
+  // streakDay (yesterday where the egg lives; StepLog::adoptStreak).
+  bool hasStreak = false;
+  int32_t streakDay = -1;
+  uint32_t streakDays = 0;
   // Care: each reminder group the config had (its switch and its times, all of them valid), and the
   // latest check-off of each kind ("care", when not null).
   bool hasGroup[kRemindGroups] = {};

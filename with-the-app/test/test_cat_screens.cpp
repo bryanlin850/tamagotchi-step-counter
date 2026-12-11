@@ -71,6 +71,9 @@ IdleView catIdle(uint32_t steps, int hour, int minute, Mood mood) {
   // His mood bar, in the middle of his mood's quarter of it (full with the goal met).
   v.moodBlocks = mood == Mood::Sleeping ? 0 : steps >= 10000 ? 16 : mood == Mood::Happy ? 14 : mood == Mood::Content ? 11
                  : mood == Mood::Restless ? 7 : 3;
+  // A 4-day streak, today's in it once the goal is met.
+  v.streak = steps >= 10000 ? 5 : 4;
+  v.streakAtRisk = steps < 10000 && hour >= 19;
   return v;
 }
 
@@ -127,6 +130,13 @@ TEST(the_cats_screens_match_the_mocks_strip) {
     std::function<void(ScreenModel&)> show;
   } cases[] = {
       {"content", [](ScreenModel& m) { m.showIdle(catIdle(6240, 14, 10, Mood::Content), 0); }},
+      {"streak-at-risk", [](ScreenModel& m) { m.showIdle(catIdle(6240, 19, 40, Mood::Content), 0); }},
+      {"streak-long",
+       [](ScreenModel& m) {
+         IdleView v = catIdle(10480, 20, 30, Mood::Happy);
+         v.streak = 365;
+         m.showIdle(v, 0);
+       }},
       {"hungry", [](ScreenModel& m) { m.showIdle(catIdle(2800, 16, 0, Mood::Restless), 0); }},
       {"sad", [](ScreenModel& m) { m.showIdle(catIdle(1200, 18, 0, Mood::Sad), 0); }},
       {"asleep", [](ScreenModel& m) { m.showIdle(catIdle(820, 23, 40, Mood::Sleeping), 0); }},
@@ -286,6 +296,30 @@ TEST(the_bowl_fills_with_the_days_steps) {
   CHECK_EQ(kibbleAt(10000), kibbleAt(25000));
 }
 
+// His streak's flame, left of its number: lit all day, with a "!" on it from the nudge hour while today
+// is not kept yet.
+int streakIconPixels(const Frame& f, uint16_t colour) {
+  int n = 0;
+  for (int y = 16; y < 46; y++)
+    for (int x = 180; x < 203; x++) n += f.c.at(x, y) == colour;
+  return n;
+}
+
+TEST(the_streak_flame_is_always_lit_and_warns_from_the_nudge_hour) {
+  const uint16_t flame = rgb565(0xf88830), alert = rgb565(0xe83040);
+  ScreenModel m;
+  m.showIdle(catIdle(6240, 14, 10, Mood::Content), 0);
+  Frame afternoon = draw(m);
+  CHECK(streakIconPixels(afternoon, flame) > 20);
+  CHECK_EQ(streakIconPixels(afternoon, alert), 0);
+  m.showIdle(catIdle(6240, 19, 40, Mood::Content), 0);
+  Frame evening = draw(m);
+  CHECK(streakIconPixels(evening, flame) > 20);
+  CHECK(streakIconPixels(evening, alert) > 20);
+  m.showIdle(catIdle(10480, 20, 30, Mood::Happy), 0);
+  CHECK_EQ(streakIconPixels(draw(m), alert), 0);
+}
+
 // FED! in sun orange, where the keys are otherwise.
 bool fedInTheBar(const Frame& f) {
   int n = 0;
@@ -320,7 +354,7 @@ TEST(fed_shows_for_seven_seconds_in_the_bar_then_idle) {
 // The mood bar: 16 blocks of 6 px, 2 px apart, from x 65 (after the heart), rows 27 to 36.
 int litBlocks(const Frame& f, uint16_t colour) {
   int n = 0;
-  for (int i = 0; i < 16; i++) n += f.c.at(67 + i * 8 + 3, 31) == colour;
+  for (int i = 0; i < 16; i++) n += f.c.at(67 - 16 + i * 8 + 3, 31) == colour;
   return n;
 }
 

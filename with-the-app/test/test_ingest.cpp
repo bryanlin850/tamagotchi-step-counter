@@ -333,3 +333,35 @@ TEST(parses_the_cat_settings_and_the_days_taken) {
   CHECK(dog.hasPet);
   CHECK(dog.pet == Pet::Dog);
 }
+
+// Streaks (contract section 14): a full day says so, and the backend's streak comes back.
+TEST(a_full_day_says_so_and_the_backends_streak_is_read) {
+  StepDay d;
+  d.day = static_cast<int32_t>(daysFromCivil(2026, 12, 9));
+  d.steps = 8000;
+  d.goal = 12000;
+  d.full = true;
+  const StepDay* days[] = {&d};
+  IngestRequest req{"dogtama-4b8c", "1.2.0", 64, nullptr, 0};
+  req.sendDays = true;
+  req.days = days;
+  req.dayCount = 1;
+  std::string body;
+  buildIngestBody(req, body);
+  CHECK(body.find(R"(0,0,0,0],"full":true}])") != std::string::npos);
+  d.full = false;
+  buildIngestBody(req, body);
+  CHECK(body.find("full") == std::string::npos);
+
+  IngestResponse r;
+  CHECK(parseIngestResponse(R"({"accepted":[],"streak":{"day":"2026-12-09","days":12}})", r));
+  CHECK(r.hasStreak);
+  CHECK_EQ(r.streakDay, static_cast<int32_t>(daysFromCivil(2026, 12, 9)));
+  CHECK_EQ(r.streakDays, 12u);
+  for (const char* odd : {R"({"accepted":[],"streak":null})", R"({"accepted":[],"streak":{"day":"2026-12-09"}})",
+                          R"({"accepted":[],"streak":{"day":"soon","days":3}})", R"({"accepted":[],"streak":{"day":"2026-12-09","days":-1}})"}) {
+    IngestResponse o;
+    CHECK(parseIngestResponse(odd, o));
+    CHECK(!o.hasStreak);
+  }
+}
