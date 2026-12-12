@@ -25,6 +25,7 @@ struct DeviceConfig {
   bool heightMetric = false;  // the height page shows cm, else feet and inches
   bool miles = true;  // MI or KM on its screens
   Language language = Language::English;
+  bool clock24 = false;  // 12-hour AM/PM by default; independent of the language
   bool sound = true;  // SOUND on MENU: off mutes every beep and ring
   uint32_t stepGoal = 10000;  // steps a day
 };

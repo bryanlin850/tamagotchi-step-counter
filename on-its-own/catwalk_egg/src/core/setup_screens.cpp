@@ -226,24 +226,25 @@ void drawDate(Canvas& c, const ScreenState& s, const Theme& th, uint32_t t, Next
   setupBar(c, th, s, t, next);
 }
 
-void drawTime(Canvas& c, const ScreenState& s, const Theme& th, uint32_t t, Next& next) {
+void drawTime(Canvas& c, const ScreenState& s, const ScreenStyle& st, const Theme& th, uint32_t t, Next& next) {
   const SetupView& v = s.setup;
   c.fill(th.sky);
   title(c, th, "TIME NOW");
-  spinKeys(c, th, s, 3, t, next);
+  const int cols = st.clock24 ? 2 : 3;
+  spinKeys(c, th, s, cols, t, next);
   char h[8], m[8];
-  const unsigned h12 = v.hour % 12 ? v.hour % 12 : 12;
-  snprintf(h, sizeof(h), "%u", h12);
+  const unsigned hour = st.clock24 ? v.hour : v.hour % 12 ? v.hour % 12 : 12;
+  snprintf(h, sizeof(h), st.clock24 ? "%02u" : "%u", hour);
   snprintf(m, sizeof(m), "%02u", static_cast<unsigned>(v.minute));
-  spinValue(c, th, 0, 3, h, "HOUR");
-  spinValue(c, th, 1, 3, m, "MIN");
-  spinValue(c, th, 2, 3, v.hour < 12 ? "AM" : "PM", nullptr);
+  spinValue(c, th, 0, cols, h, "HOUR");
+  spinValue(c, th, 1, cols, m, "MIN");
+  if (!st.clock24) spinValue(c, th, 2, cols, v.hour < 12 ? "AM" : "PM", nullptr);
   setupBar(c, th, s, t, next);
 }
 
 }  // namespace
 
-void drawSetup(Canvas& c, const ScreenState& s, const ScreenStyle&, uint32_t t, Next& next) {
+void drawSetup(Canvas& c, const ScreenState& s, const ScreenStyle& st, uint32_t t, Next& next) {
   const Theme& th = themeFor(Pet::Cat);
   switch (s.setup.page) {
     case SetupPage::Meet: drawMeet(c, s, th, t, next); break;
@@ -252,7 +253,7 @@ void drawSetup(Canvas& c, const ScreenState& s, const ScreenStyle&, uint32_t t, 
     case SetupPage::Bow: drawBow(c, s, th, t, next); break;
     case SetupPage::Height: drawHeight(c, s, th, t, next); break;
     case SetupPage::Date: drawDate(c, s, th, t, next); break;
-    case SetupPage::Time: drawTime(c, s, th, t, next); break;
+    case SetupPage::Time: drawTime(c, s, st, th, t, next); break;
   }
   holdFeedback(c, th, s, t, next);
 }

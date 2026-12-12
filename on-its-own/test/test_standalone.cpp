@@ -433,7 +433,7 @@ TEST(menu_has_time_and_height_and_no_radio) {
   CHECK(e.ui.setup.from == SetupFrom::Menu);
 }
 
-TEST(slovak_language_switch_is_saved_and_restored) {
+TEST(localization_settings_are_saved_and_restored) {
   fake::Storage s;
   {
     Egg e(s);
@@ -441,15 +441,27 @@ TEST(slovak_language_switch_is_saved_and_restored) {
     e.tap(40, kBarY);
     CHECK(e.mode() == Mode::Menu);
     CHECK(e.app.config().language == Language::English);
-    CHECK(keyAt(Bar::Menu, 160, kBarY) == Key::Language);
+    CHECK(!e.app.config().clock24);
+    CHECK(keyAt(Bar::Menu, 160, kBarY) == Key::Localization);
     e.tap(160, kBarY);
-    CHECK(e.mode() == Mode::Menu);
+    CHECK(e.mode() == Mode::Localization);
+    CHECK(e.ui.menu.page == MenuPage::Localization);
+    e.ui.shot("en-localization");
+    e.tap(180, 90);  // Slovak
     CHECK(e.app.config().language == Language::Slovak);
     CHECK(s.config.language == Language::Slovak);
     CHECK(e.ui.shotStyle.language == Language::Slovak);
+    CHECK(!e.app.config().clock24);  // independent
+    e.tap(180, 170);  // 24-hour
+    CHECK(e.app.config().clock24);
+    CHECK(s.config.clock24);
+    CHECK(e.ui.shotStyle.clock24);
+    e.ui.shot("sk-localization");
+    e.tap(40, kBarY);
+    CHECK(e.mode() == Mode::Menu);
     e.ui.shot("sk-menu");
     e.tap(40, kBarY);
-    e.ui.shot("sk-home");
+    e.ui.shot("sk-home-24h");
     e.tap(120, kBarY);
     e.ui.shot("sk-care");
     e.tap(40, kBarY);
@@ -461,24 +473,80 @@ TEST(slovak_language_switch_is_saved_and_restored) {
   e.tick();
   CHECK(e.app.config().language == Language::Slovak);
   CHECK(e.ui.shotStyle.language == Language::Slovak);
+  CHECK(e.app.config().clock24 && e.ui.shotStyle.clock24);
   e.tap(40, kBarY);
   e.tap(160, kBarY);
+  CHECK(e.mode() == Mode::Localization);
+  e.tap(60, 90);
   CHECK(e.app.config().language == Language::English);
   CHECK(s.config.language == Language::English);
+  CHECK(e.app.config().clock24);
+  e.tap(60, 170);
+  CHECK(!e.app.config().clock24 && !s.config.clock24);
 }
 
-TEST(slovak_language_can_be_chosen_before_hatching) {
+TEST(localization_can_be_chosen_before_hatching) {
   fake::Storage s;
   Egg e(s);
   CHECK(e.app.config().language == Language::English);
-  CHECK(keyAt(Bar::InfoEgg, 160, kBarY) == Key::Language);
+  CHECK(keyAt(Bar::InfoEgg, 160, kBarY) == Key::Localization);
   e.tap(40, kBarY);
   CHECK(e.mode() == Mode::Info);
   e.tap(160, kBarY);
+  CHECK(e.mode() == Mode::Localization);
+  e.tap(180, 90);
+  e.tap(180, 170);
   CHECK(e.app.config().language == Language::Slovak);
   CHECK(s.config.language == Language::Slovak);
   CHECK(e.ui.shotStyle.language == Language::Slovak);
-  e.ui.shot("sk-egg-language");
+  CHECK(e.app.config().clock24 && s.config.clock24);
+  e.ui.shot("sk-egg-localization");
+  e.tap(40, kBarY);
+  CHECK(e.mode() == Mode::Info);
+  e.tap(40, kBarY);
+  CHECK(e.mode() == Mode::Idle);
+}
+
+TEST(clock_format_handles_midnight_noon_and_evening) {
+  CHECK_EQ(std::string(formatClockTime(0, true).hm), "00:00");
+  CHECK_EQ(std::string(formatClockTime(0, true).period), "");
+  CHECK_EQ(std::string(formatClockTime(0, false).hm), "12:00");
+  CHECK_EQ(std::string(formatClockTime(0, false).period), "AM");
+  CHECK_EQ(std::string(formatClockTime(720, false).hm), "12:00");
+  CHECK_EQ(std::string(formatClockTime(720, false).period), "PM");
+  CHECK_EQ(std::string(formatClockTime(1230, true).hm), "20:30");
+  CHECK_EQ(std::string(formatClockTime(1230, false).hm), "8:30");
+  CHECK_EQ(std::string(formatClockTime(1230, false).period), "PM");
+}
+
+TEST(clock_24_hour_edit_has_two_columns_and_wraps_at_midnight) {
+  fake::Storage s;
+  Egg e(s);
+  hatch(e);
+  e.tap(40, kBarY);
+  e.tap(160, kBarY);
+  e.tap(180, 170);
+  e.tap(40, kBarY);
+  e.tap(60, 125); // TIME
+  CHECK(e.ui.setup.page == SetupPage::Date);
+  e.tap(kRightX, kBarY);
+  CHECK(e.ui.setup.page == SetupPage::Time);
+  e.ui.shot("time-edit-24h");
+  const unsigned hour = e.ui.setup.hour;
+  const unsigned minute = e.ui.setup.minute;
+  CHECK(keyAt(Bar::Time24, 60, 60) == Key::Up0);
+  CHECK(keyAt(Bar::Time24, 180, 60) == Key::Up1);
+  for (unsigned i = hour; i < 24; ++i) e.tap(60, 60);
+  CHECK_EQ(static_cast<unsigned>(e.ui.setup.hour), 0u);
+  e.tap(60, 170);
+  CHECK_EQ(static_cast<unsigned>(e.ui.setup.hour), 23u);
+  e.tap(180, 60);
+  CHECK_EQ(static_cast<unsigned>(e.ui.setup.minute), (minute + 1) % 60);
+  e.tap(kRightX, kBarY);
+  CHECK(e.mode() == Mode::Menu);
+  const CivilTime clock = civilFromEpoch(e.clock.nowUtc());
+  CHECK_EQ(clock.hour, 23u);
+  CHECK_EQ(clock.minute, (minute + 1) % 60);
 }
 
 TEST(slovak_utf8_letters_have_one_glyph_and_keep_their_advance) {

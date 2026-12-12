@@ -81,6 +81,9 @@ void SerialUi::showSwitchingOff() {
 
 void SerialUi::showMenu(const luna::MenuView& v) {
   switch (v.page) {
+    case luna::MenuPage::Localization:
+      Serial.println("[menu] localization");
+      return;
     case luna::MenuPage::Menu:
       Serial.printf("[menu] sound %s\n", v.sound ? "on" : "off");
       return;
@@ -138,8 +141,8 @@ void SerialUi::keyPressed(luna::Key k) {
       "reroll", "keep", "yes", "bow tie", "next", "height units", "up 1", "up 2", "up 3", "down 1", "down 2", "down 3",
       "reset egg",
       "time",
-      "height", "language"};
-  static_assert(sizeof(names) / sizeof(names[0]) == static_cast<size_t>(luna::Key::Language) + 1,
+      "height", "localization", "English", "Slovak", "12-hour", "24-hour"};
+  static_assert(sizeof(names) / sizeof(names[0]) == static_cast<size_t>(luna::Key::Clock24h) + 1,
                 "a name for every Key, in its order");
   size_t i = static_cast<size_t>(k);
   Serial.printf("[tap] %s\n", i < sizeof(names) / sizeof(names[0]) ? names[i] : "?");

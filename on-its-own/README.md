@@ -12,9 +12,10 @@ The version that pairs with the CatWalk app on an iPhone, syncs over Wi-Fi and u
 Wi-Fi is in [`../with-the-app`](../with-the-app). An egg moved from one to the other starts over as
 a new egg with a new cat.
 
-The display supports English (default) and Slovak (Slovenčina). Tap **LANGUAGE / EN** in the MENU
-footer (or INFO before hatching) to switch to Slovak; tap **JAZYK / SK** to switch back. The
-selection is saved in flash and does not reset the cat.
+MENU's footer opens a second settings page, **LOCALIZATION** (also accessible from INFO before
+hatching). Choose English (default) or Slovak (Slovenčina), and independently 12-hour AM/PM
+(default) or 24-hour time. Both preferences are saved in flash and do not reset the cat. The
+clock format applies to the home clock, reminder times, feeding time and the time-setting screen.
 
 ## The hardware
 

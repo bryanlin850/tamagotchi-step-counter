@@ -1,6 +1,7 @@
 #include "screens.h"
 
 #include "screen_kit.h"
+#include "civil_time.h"
 
 #include <ctype.h>
 #include <math.h>
@@ -436,7 +437,7 @@ void battery(Canvas& c, const Theme& th, int pct, bool charging, int lowPct, int
   c.text(kSmall, 2, bx - 6, 18, s, th.text, Align::Right);
 }
 
-void clockLine(Canvas& c, const Theme& th, const ScreenState& s, uint32_t t, Next& next) {
+void clockLine(Canvas& c, const Theme& th, const ScreenState& s, const ScreenStyle& st, uint32_t t, Next& next) {
   if (s.idle.localTimeS < 0) {
     c.text(kSmall, 2, 24, 18, "--:--", th.dim);
     return;
@@ -444,11 +445,9 @@ void clockLine(Canvas& c, const Theme& th, const ScreenState& s, uint32_t t, Nex
   uint32_t ms = static_cast<uint32_t>(s.idle.localTimeS) * 1000u + (t - s.shownMs);
   next.in(60000 - ms % 60000);
   uint32_t sec = ms / 1000 % 86400;
-  unsigned h24 = sec / 3600, h = h24 % 12 ? h24 % 12 : 12;
-  char hm[8];
-  snprintf(hm, sizeof(hm), "%u:%02u", h, static_cast<unsigned>(sec / 60 % 60));
-  int w = c.text(kSmall, 2, 24, 18, hm, th.text);
-  c.text(kSmall, 2, 24 + w + 6, 18, h24 < 12 ? "AM" : "PM", th.dim);
+  const ClockText clock = formatClockTime(static_cast<uint16_t>(sec / 60), st.clock24);
+  int w = c.text(kSmall, 2, 24, 18, clock.hm, th.text);
+  if (*clock.period) c.text(kSmall, 2, 24 + w + 6, 18, clock.period, th.dim);
 }
 
 // The keys, each kw wide from the left (the whole width shared out when kw is 0).
@@ -467,17 +466,18 @@ void bar(Canvas& c, const Theme& th, const ScreenState& s, const BarKey* keys, i
   }
 }
 
-// BACK in its usual third and a language switch in the rest of the footer.
-void languageBar(Canvas& c, const Theme& th, const ScreenState& s, const ScreenStyle& st, uint32_t t, Next& next) {
+// BACK in its usual third and a link to the localization settings in the rest of the footer.
+void localizationBar(Canvas& c, const Theme& th, const ScreenState& s, bool fromMenu, uint32_t t, Next& next) {
   const BarKey keys[] = {{Key::Back, kBackIcon, "BACK", th.text}};
   bar(c, th, s, keys, 1, t, next, W / 3);
-  if (s.pressed == Key::Language && before(t, s.pressedUntilMs)) {
+  if (s.pressed == Key::Localization && before(t, s.pressedUntilMs)) {
     c.rect(W / 3, BAR_Y + 2, W * 2 / 3, H - BAR_Y - 2, th.face);
     next.at(t, s.pressedUntilMs);
   }
   c.rect(W / 3, BAR_Y + 14, 1, 50, th.faint);
-  c.text(kSmall, 2, W * 2 / 3, 230, "LANGUAGE", th.dim, Align::Center);
-  c.text(kBig, 2, W * 2 / 3, 257, st.language == Language::Slovak ? "SK" : "EN", th.text, Align::Center);
+  c.icon(kPlayIcon, W * 2 / 3 - kPlayIcon.w, BAR_Y + 12, th.accent);
+  c.text(kSmall, 2, W * 2 / 3, 249, "LOCALIZATION", th.text, Align::Center);
+  if (fromMenu) c.text(kSmall, 1, W * 2 / 3, 267, "2/2", th.dim, Align::Center);
 }
 
 void groundLine(Canvas& c, const char* str, uint16_t color, bool arrow) {
@@ -615,7 +615,7 @@ void drawCatHatching(Canvas& c, const ScreenState& s, const ScreenStyle& st, uin
   Next still;  // what would move it, left unasked
   drawScene(c, art(Art::SceneCatIdle), 0, still);
   eggShell(c, kPetFeet, 0, v.catPct < 0 ? 0 : v.catPct);
-  clockLine(c, th, s, t, still);
+  clockLine(c, th, s, st, t, still);
   battery(c, th, v.batteryPct, v.charging, kLowBatteryPct, 1);
   groundText(c, th, W / 2 - c.measureText(kSmall, 2, "HATCHING") / 2, "HATCHING", th.mint);
   c.rect(0, BAR_Y, W, H - BAR_Y, th.panel);
@@ -796,7 +796,7 @@ void drawCatIdle(Canvas& c, const ScreenState& s, const ScreenStyle& st, uint32_
   } else if (lowBattery(v)) {
     chargeBubble(c, th);
   }
-  clockLine(c, th, s, t, next);
+  clockLine(c, th, s, st, t, next);
   battery(c, th, v.batteryPct, v.charging, kLowBatteryPct, 1);
   if (gain && !s.gainHearts) alreadyLine(c, th, s.gainKind);
   else if (gain && !s.gainToy.own()) usedLine(c, th, s);
@@ -827,8 +827,8 @@ void drawFed(Canvas& c, const ScreenState& s, const ScreenStyle& st, uint32_t t,
   int dw = c.text(kBig, 2, 16, 264, text, th.text);
   c.text(kSmall, 2, 16 + dw + 6, 264, unit(st), th.dim);
   if (v.fedAtS >= 0) {
-    unsigned h24 = static_cast<unsigned>(v.fedAtS / 3600 % 24), h = h24 % 12 ? h24 % 12 : 12;
-    snprintf(text, sizeof(text), "%u:%02u %s", h, static_cast<unsigned>(v.fedAtS / 60 % 60), h24 < 12 ? "AM" : "PM");
+    const ClockText clock = formatClockTime(static_cast<uint16_t>(v.fedAtS / 60 % 1440), st.clock24);
+    snprintf(text, sizeof(text), "%s%s%s", clock.hm, *clock.period ? " " : "", clock.period);
     c.text(kSmall, 2, 224, 264, text, th.dim, Align::Right);
   }
   holdFeedback(c, th, s, t, next);
@@ -953,7 +953,7 @@ void drawEggIdle(Canvas& c, const ScreenState& s, const ScreenStyle& st, uint32_
     next.in(kRockMs - since % kRockMs);
   }
   eggScene(c, tilt, v.unhatched ? v.hatch : 0, t, next);
-  clockLine(c, th, s, t, next);
+  clockLine(c, th, s, st, t, next);
   battery(c, th, v.batteryPct, v.charging);
   if (v.unhatched) groundLine(c, "SHAKE TO HATCH", th.mint, false);
   if (v.unhatched) hatchBar(c, th, s, t, next);
@@ -1114,10 +1114,10 @@ void drawInfo(Canvas& c, const ScreenState& s, const ScreenStyle& st, uint32_t t
   grouped(v.totalSteps, value, sizeof(value));
   row(c, th, i++, 80, "STEPS", value);
   row(c, th, i++, 80, "FIRMWARE", v.firmware ? v.firmware : "");
-  // RESET EGG once there is a cat to reset; an unhatched egg has BACK alone.
+  // RESET EGG once there is a cat to reset; an unhatched egg can choose its localization.
   const BarKey keys[] = {{Key::Back, kBackIcon, "BACK", th.text}, {Key::Reset, kEggIcon, "RESET EGG", th.pink}};
   if (v.hatched) bar(c, th, s, keys, 2, t, next);
-  else languageBar(c, th, s, st, t, next);
+  else localizationBar(c, th, s, false, t, next);
   holdFeedback(c, th, s, t, next);
 }
 

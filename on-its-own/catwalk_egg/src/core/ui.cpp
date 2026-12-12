@@ -87,6 +87,11 @@ Key keyAt(Bar bar, int x, int y) {
       case Bar::HeightCm: return y < kUnitsBottom ? Key::HeightUnits : spinKey(2, x, y);
       case Bar::Date:
       case Bar::Time: return spinKey(3, x, y);
+      case Bar::Time24: return spinKey(2, x, y);
+      case Bar::Localization:
+        if (y < kLocaleTop) return Key::None;
+        if (y < kLocaleTimeTop) return x < kScreenW / 2 ? Key::LanguageEnglish : Key::LanguageSlovak;
+        return x < kScreenW / 2 ? Key::Clock12h : Key::Clock24h;
       default: return Key::None;
     }
   }
@@ -96,7 +101,8 @@ Key keyAt(Bar bar, int x, int y) {
       return keys[x * 3 / kScreenW];
     }
     case Bar::Menu:
-    case Bar::InfoEgg: return x < kScreenW / 3 ? Key::Back : Key::Language;
+    case Bar::InfoEgg: return x < kScreenW / 3 ? Key::Back : Key::Localization;
+    case Bar::Localization: return x < kScreenW / 3 ? Key::Back : Key::None;
     case Bar::Stats: return x < kScreenW / 2 ? Key::Back : Key::Page;
     case Bar::Info: return x < kScreenW / 2 ? Key::Back : Key::Reset;
     case Bar::ResetAsk:
@@ -108,7 +114,8 @@ Key keyAt(Bar bar, int x, int y) {
     case Bar::HeightFtIn:
     case Bar::HeightCm:
     case Bar::Date:
-    case Bar::Time: return x < kScreenW / 2 ? Key::Back : Key::Next;
+    case Bar::Time:
+    case Bar::Time24: return x < kScreenW / 2 ? Key::Back : Key::Next;
     case Bar::HomeEgg: return x < kScreenW / 3 ? Key::Info : Key::None;  // SHAKE beside it is no key
     case Bar::Reminder: {
       static const Key keys[] = {Key::Back, Key::AddTime, Key::RemoveTime};

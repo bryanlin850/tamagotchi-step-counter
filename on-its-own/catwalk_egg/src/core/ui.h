@@ -172,7 +172,7 @@ struct ToysView {
 // open from it, REMINDERS lists the reminder groups, each with a page of its own (on or off, and its
 // times), and DAILY GOAL has a page; UNITS and SOUND switch in place. Hatching shows DAILY GOAL and
 // REMINDERS too (`hatching`), with BACK and NEXT in the bar.
-enum class MenuPage : uint8_t { Menu, Reminders, Reminder, Goal };
+enum class MenuPage : uint8_t { Menu, Reminders, Reminder, Goal, Localization };
 struct MenuView {
   MenuPage page = MenuPage::Menu;
   bool hatching = false;
@@ -214,6 +214,7 @@ struct ScreenStyle {
   // naming them, BOOT and PWR.
   bool buttonActions = false;
   Language language = Language::English;
+  bool clock24 = false;
 };
 
 // The touch bar along the bottom of the screen, from kBarTop down: MENU, CARE and INFO on the idle
@@ -240,7 +241,8 @@ enum class Key {
   Reset,   // INFO's RESET EGG
   Clock,   // MENU's TIME
   Height,  // MENU's HEIGHT
-  Language,  // MENU's language switch
+  Localization,  // MENU and unhatched INFO's second settings page
+  LanguageEnglish, LanguageSlovak, Clock12h, Clock24h,
 };
 enum class Bar {
   None, Home, Stats, Info, ResetAsk,
@@ -258,9 +260,11 @@ enum class Bar {
   // HEIGHT (feet and inches, or centimetres), DATE and TIME, wherever they opened from.
   HeightFtIn, HeightCm, Date, Time,
   InfoEgg,  // the unhatched egg can choose its language before setup
+  Localization, Time24,
 };
 constexpr int kScreenW = 240, kScreenH = 280;
 constexpr int kBarTop = 200;
+constexpr int kLocaleTop = 40, kLocaleTimeTop = 120;
 // MENU's and CARE's tiles, two across.
 constexpr int kMenuRows = 4, kCareRows = 2;
 // A reminder group's page: the switch above kTimeTop, - and + either side of the time down to

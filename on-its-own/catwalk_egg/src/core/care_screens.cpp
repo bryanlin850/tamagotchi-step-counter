@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "game.h"
+#include "civil_time.h"
 #include "screen_kit.h"
 
 namespace luna {
@@ -69,13 +70,6 @@ const Icon kBellIcon = makeIcon(kBellRows), kFlagIcon = makeIcon(kFlagRows), kSo
 // The litter box's own colours, the same on any scene.
 constexpr uint16_t kSand = rgb565(0xe8d098), kSandDark = rgb565(0xc8a868), kClump = rgb565(0x8a6038),
                    kBoxBlue = rgb565(0x5878c8), kBoxEdge = rgb565(0x283868), kStink = rgb565(0x88b848);
-
-// "8:00 AM" from minutes since midnight: the time and AM or PM apart, for the two fonts.
-void clock12(uint16_t minutes, char (&hm)[8], const char*& ampm) {
-  unsigned h24 = minutes / 60 % 24, h = h24 % 12 ? h24 % 12 : 12;
-  snprintf(hm, sizeof(hm), "%u:%02u", h, static_cast<unsigned>(minutes % 60));
-  ampm = h24 < 12 ? "AM" : "PM";
-}
 
 // BACK in the bar's left third, the page's name across the rest; on hatching's DAILY GOAL and
 // REMINDERS, BACK and NEXT.
@@ -184,7 +178,7 @@ void drawMenuGrid(Canvas& c, const ScreenState& s, const ScreenStyle& st, const 
     c.rect(x0 + 8, iconTop - 2, W / 2 - 16, kRulerIcon.h * 2 + 4, flashing(s, Key::Units, t, next) ? th.faint : th.face);
     unitsChips(c, th, st, x0 + W / 4, iconTop - 4);
   }
-  languageBar(c, th, s, st, t, next);
+  localizationBar(c, th, s, true, t, next);
 }
 
 // ---------------------------------------------------------------- REMINDERS and a group's page
@@ -237,7 +231,7 @@ void onOffChips(Canvas& c, const Theme& th, bool on, int right, int y) {
   }
 }
 
-void drawReminder(Canvas& c, const ScreenState& s, const Theme& th, uint32_t t, Next& next) {
+void drawReminder(Canvas& c, const ScreenState& s, const ScreenStyle& st, const Theme& th, uint32_t t, Next& next) {
   const MenuView& v = s.menu;
   const ReminderTimes& times = v.times;
   // Its name and switch along the top: a tap anywhere there switches it.
@@ -256,12 +250,10 @@ void drawReminder(Canvas& c, const ScreenState& s, const Theme& th, uint32_t t, 
           t, next);
   const int mid = (kTimeTop + kArrowTop) / 2;
   if (any) {
-    char hm[8];
-    const char* ampm;
-    clock12(times.at[v.index < times.count ? v.index : 0], hm, ampm);
+    const ClockText clock = formatClockTime(times.at[v.index < times.count ? v.index : 0], st.clock24);
     uint16_t color = times.on ? th.text : th.dim;
-    c.text(kBig, 3, W / 2, mid + 4, hm, color, Align::Center);
-    c.text(kSmall, 2, W / 2, mid + 26, ampm, times.on ? th.hi : th.dim, Align::Center);
+    c.text(kBig, 3, W / 2, mid + (st.clock24 ? 10 : 4), clock.hm, color, Align::Center);
+    if (*clock.period) c.text(kSmall, 2, W / 2, mid + 26, clock.period, times.on ? th.hi : th.dim, Align::Center);
   } else {
     c.text(kSmall, 2, W / 2, mid - 2, "NO TIMES", th.dim, Align::Center);
     c.text(kSmall, 2, W / 2, mid + 16, "TAP ADD", th.dim, Align::Center);
@@ -596,13 +588,36 @@ void careBubble(Canvas& c, const Theme& th, uint8_t careDue, uint32_t t, Next& n
   c.text(kBig, 2, x + w - 10, y + h / 2 + 8, "!", th.shadow, Align::Center);
 }
 
+// Two independent settings, with the selected chip highlighted and each half of its row tappable.
+void localeChoice(Canvas& c, const Theme& th, const ScreenState& s, Key key, const char* label,
+                  const char* sample, int sampleSize, int col, int y, bool selected, uint32_t t, Next& next) {
+  const int x = 6 + col * (W / 2), w = W / 2 - 12, h = 42;
+  c.roundRect(x, y, w, h, 6, selected ? th.hi : th.faint);
+  if (!selected) c.roundRect(x + 2, y + 2, w - 4, h - 4, 5, flashing(s, key, t, next) ? th.faint : th.face);
+  const int size = c.measureText(kSmall, 2, label) <= w - 6 ? 2 : 1;
+  c.text(kSmall, size, x + w / 2, y + (sample ? 17 : 26), label, selected ? th.onHi : th.text, Align::Center);
+  if (sample) c.text(kSmall, sampleSize, x + w / 2, y + 35, sample, selected ? th.onHi : th.dim, Align::Center);
+}
+
+void drawLocalization(Canvas& c, const ScreenState& s, const ScreenStyle& st, const Theme& th, uint32_t t, Next& next) {
+  c.text(kSmall, 2, W / 2, 26, "LOCALIZATION", th.text, Align::Center);
+  c.text(kSmall, 2, W / 2, 59, "LANGUAGE", th.dim, Align::Center);
+  localeChoice(c, th, s, Key::LanguageEnglish, "EN", "ENGLISH", 1, 0, 69, st.language == Language::English, t, next);
+  localeChoice(c, th, s, Key::LanguageSlovak, "SK", "SLOVENČINA", 1, 1, 69, st.language == Language::Slovak, t, next);
+  c.text(kSmall, 2, W / 2, 139, "TIME FORMAT", th.dim, Align::Center);
+  localeChoice(c, th, s, Key::Clock12h, "12 H", "8:30 PM", 2, 0, 149, !st.clock24, t, next);
+  localeChoice(c, th, s, Key::Clock24h, "24 H", "20:30", 2, 1, 149, st.clock24, t, next);
+  backBar(c, th, s, st.pet == Pet::Unset ? "INFO" : "MENU 2/2", t, next);
+}
+
 void drawMenu(Canvas& c, const ScreenState& s, const ScreenStyle& st, uint32_t t, Next& next) {
   const Theme& th = themeFor(st.pet);
   c.fill(th.sky);
   switch (s.menu.page) {
     case MenuPage::Menu: drawMenuGrid(c, s, st, th, t, next); break;
+    case MenuPage::Localization: drawLocalization(c, s, st, th, t, next); break;
     case MenuPage::Reminders: drawReminders(c, s, st, th, t, next); break;
-    case MenuPage::Reminder: drawReminder(c, s, th, t, next); break;
+    case MenuPage::Reminder: drawReminder(c, s, st, th, t, next); break;
     case MenuPage::Goal: drawGoal(c, s, th, t, next); break;
   }
   holdFeedback(c, th, s, t, next);
