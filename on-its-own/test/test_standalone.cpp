@@ -446,13 +446,22 @@ TEST(localization_settings_are_saved_and_restored) {
     e.tap(160, kBarY);
     CHECK(e.mode() == Mode::Localization);
     CHECK(e.ui.menu.page == MenuPage::Localization);
+    CHECK_EQ(tileRows(Bar::Localization), tileRows(Bar::Menu));
+    CHECK(keyAt(Bar::Localization, 60, 25) == Key::Language);
+    CHECK(keyAt(Bar::Localization, 180, 25) == Key::ClockFormat);
+    CHECK(keyAt(Bar::Localization, 60, 75) == Key::None);
+    CHECK(keyAt(Bar::Localization, 180, kBarY) == Key::None);
     e.ui.shot("en-localization");
-    e.tap(180, 90);  // Slovak
+    e.tap(60, 75);  // empty tile slot
+    CHECK(e.app.config().language == Language::English);
+    e.tap(180, kBarY);  // empty footer
+    CHECK(e.mode() == Mode::Localization);
+    e.tap(60, 25);  // Slovak
     CHECK(e.app.config().language == Language::Slovak);
     CHECK(s.config.language == Language::Slovak);
     CHECK(e.ui.shotStyle.language == Language::Slovak);
     CHECK(!e.app.config().clock24);  // independent
-    e.tap(180, 170);  // 24-hour
+    e.tap(180, 25);  // 24-hour
     CHECK(e.app.config().clock24);
     CHECK(s.config.clock24);
     CHECK(e.ui.shotStyle.clock24);
@@ -461,6 +470,7 @@ TEST(localization_settings_are_saved_and_restored) {
     CHECK(e.mode() == Mode::Menu);
     e.ui.shot("sk-menu");
     e.tap(40, kBarY);
+    CHECK(e.mode() == Mode::Idle);
     e.ui.shot("sk-home-24h");
     e.tap(120, kBarY);
     e.ui.shot("sk-care");
@@ -477,11 +487,11 @@ TEST(localization_settings_are_saved_and_restored) {
   e.tap(40, kBarY);
   e.tap(160, kBarY);
   CHECK(e.mode() == Mode::Localization);
-  e.tap(60, 90);
+  e.tap(60, 25);
   CHECK(e.app.config().language == Language::English);
   CHECK(s.config.language == Language::English);
   CHECK(e.app.config().clock24);
-  e.tap(60, 170);
+  e.tap(180, 25);
   CHECK(!e.app.config().clock24 && !s.config.clock24);
 }
 
@@ -494,8 +504,8 @@ TEST(localization_can_be_chosen_before_hatching) {
   CHECK(e.mode() == Mode::Info);
   e.tap(160, kBarY);
   CHECK(e.mode() == Mode::Localization);
-  e.tap(180, 90);
-  e.tap(180, 170);
+  e.tap(60, 25);
+  e.tap(180, 25);
   CHECK(e.app.config().language == Language::Slovak);
   CHECK(s.config.language == Language::Slovak);
   CHECK(e.ui.shotStyle.language == Language::Slovak);
@@ -525,7 +535,7 @@ TEST(clock_24_hour_edit_has_two_columns_and_wraps_at_midnight) {
   hatch(e);
   e.tap(40, kBarY);
   e.tap(160, kBarY);
-  e.tap(180, 170);
+  e.tap(180, 25);
   e.tap(40, kBarY);
   e.tap(60, 125); // TIME
   CHECK(e.ui.setup.page == SetupPage::Date);
@@ -556,7 +566,7 @@ TEST(slovak_date_editor_is_day_month_year_and_english_keeps_month_first) {
   e.clock.setUtc(epochFromCivil(CivilTime{2028, 1, 31, 15, 30, 0}));
   e.tap(40, kBarY);
   e.tap(160, kBarY);
-  e.tap(180, 90);  // Slovak
+  e.tap(60, 25);  // Slovak
   CHECK(e.app.config().language == Language::Slovak);
   CHECK_EQ(civilFromEpoch(e.clock.nowUtc()).day, 31u);  // locale does not move the clock
   e.tap(40, kBarY);
@@ -581,7 +591,7 @@ TEST(slovak_date_editor_is_day_month_year_and_english_keeps_month_first) {
   CHECK_EQ(saved.month, 2u);
   CHECK_EQ(saved.year, 2029);
   e.tap(160, kBarY);
-  e.tap(60, 90);  // English
+  e.tap(60, 25);  // English
   e.tap(40, kBarY);
   e.tap(60, 125);
   CHECK(e.ui.setup.page == SetupPage::Date);

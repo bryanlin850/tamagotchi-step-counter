@@ -6,11 +6,14 @@ namespace {
 
 const Key kMenu[] = {Key::Stats, Key::Treasures, Key::Reminders, Key::Goal,
                      Key::Clock, Key::Height,    Key::Units,     Key::Sound};
+const Key kLocalization[] = {Key::Language, Key::ClockFormat, Key::None, Key::None,
+                             Key::None, Key::None, Key::None, Key::None};
 const Key kCare[] = {Key::Feed, Key::Litter, Key::Fetch, Key::Play};
 
 const Key* tiles(Bar bar, int& n) {
   switch (bar) {
     case Bar::Menu: n = 8; return kMenu;
+    case Bar::Localization: n = 8; return kLocalization;
     case Bar::Care: n = 4; return kCare;
     default: n = 0; return nullptr;
   }
@@ -88,10 +91,6 @@ Key keyAt(Bar bar, int x, int y) {
       case Bar::Date:
       case Bar::Time: return spinKey(3, x, y);
       case Bar::Time24: return spinKey(2, x, y);
-      case Bar::Localization:
-        if (y < kLocaleTop) return Key::None;
-        if (y < kLocaleTimeTop) return x < kScreenW / 2 ? Key::LanguageEnglish : Key::LanguageSlovak;
-        return x < kScreenW / 2 ? Key::Clock12h : Key::Clock24h;
       default: return Key::None;
     }
   }

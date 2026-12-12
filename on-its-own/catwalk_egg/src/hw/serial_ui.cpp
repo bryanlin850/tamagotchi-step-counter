@@ -141,8 +141,8 @@ void SerialUi::keyPressed(luna::Key k) {
       "reroll", "keep", "yes", "bow tie", "next", "height units", "up 1", "up 2", "up 3", "down 1", "down 2", "down 3",
       "reset egg",
       "time",
-      "height", "localization", "English", "Slovak", "12-hour", "24-hour"};
-  static_assert(sizeof(names) / sizeof(names[0]) == static_cast<size_t>(luna::Key::Clock24h) + 1,
+      "height", "localization", "language", "clock format"};
+  static_assert(sizeof(names) / sizeof(names[0]) == static_cast<size_t>(luna::Key::ClockFormat) + 1,
                 "a name for every Key, in its order");
   size_t i = static_cast<size_t>(k);
   Serial.printf("[tap] %s\n", i < sizeof(names) / sizeof(names[0]) ? names[i] : "?");

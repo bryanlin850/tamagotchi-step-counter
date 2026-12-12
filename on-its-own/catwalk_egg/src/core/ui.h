@@ -242,7 +242,7 @@ enum class Key {
   Clock,   // MENU's TIME
   Height,  // MENU's HEIGHT
   Localization,  // MENU and unhatched INFO's second settings page
-  LanguageEnglish, LanguageSlovak, Clock12h, Clock24h,
+  Language, ClockFormat,  // MENU's second page: two toggles, like UNITS
 };
 enum class Bar {
   None, Home, Stats, Info, ResetAsk,
@@ -264,7 +264,6 @@ enum class Bar {
 };
 constexpr int kScreenW = 240, kScreenH = 280;
 constexpr int kBarTop = 200;
-constexpr int kLocaleTop = 40, kLocaleTimeTop = 120;
 // MENU's and CARE's tiles, two across.
 constexpr int kMenuRows = 4, kCareRows = 2;
 // A reminder group's page: the switch above kTimeTop, - and + either side of the time down to

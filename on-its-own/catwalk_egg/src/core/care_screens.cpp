@@ -155,15 +155,14 @@ Tile menuTile(const ScreenState& s, const ScreenStyle& st, const Theme& th, Key 
 }
 
 // UNITS shows both units with the egg's own one lit, as INFO's key did.
-void unitsChips(Canvas& c, const Theme& th, const ScreenStyle& st, int cx, int y) {
-  static const char* const units[] = {"MI", "KM"};
-  const int bw = 30, bh = 18, gap = 4;
+void choiceChips(Canvas& c, const Theme& th, const char* const choices[2], bool first, int cx, int y, int bw = 30) {
+  const int bh = 18, gap = 4;
   for (int i = 0; i < 2; i++) {
     int x = cx - bw - gap / 2 + i * (bw + gap);
-    bool lit = (i == 0) == st.miles;
+    bool lit = (i == 0) == first;
     c.roundRect(x, y, bw, bh, 3, lit ? th.hi : th.faint);
     if (!lit) c.roundRect(x + 2, y + 2, bw - 4, bh - 4, 2, th.face);
-    c.text(kSmall, 2, x + bw / 2, y + 14, units[i], lit ? th.onHi : th.dim, Align::Center);
+    c.text(kSmall, 2, x + bw / 2, y + 14, choices[i], lit ? th.onHi : th.dim, Align::Center);
   }
 }
 
@@ -176,7 +175,8 @@ void drawMenuGrid(Canvas& c, const ScreenState& s, const ScreenStyle& st, const 
     const int rows = tileRows(b), x0 = i % 2 * W / 2, y0 = i / 2 * BAR_Y / rows, y1 = (i / 2 + 1) * BAR_Y / rows;
     const int iconTop = y0 + (y1 - y0 - kRulerIcon.h * 2 - 8 - 14) / 2;
     c.rect(x0 + 8, iconTop - 2, W / 2 - 16, kRulerIcon.h * 2 + 4, flashing(s, Key::Units, t, next) ? th.faint : th.face);
-    unitsChips(c, th, st, x0 + W / 4, iconTop - 4);
+    static const char* const units[] = {"MI", "KM"};
+    choiceChips(c, th, units, st.miles, x0 + W / 4, iconTop - 4);
   }
   localizationBar(c, th, s, true, t, next);
 }
@@ -588,26 +588,28 @@ void careBubble(Canvas& c, const Theme& th, uint8_t careDue, uint32_t t, Next& n
   c.text(kBig, 2, x + w - 10, y + h / 2 + 8, "!", th.shadow, Align::Center);
 }
 
-// Two independent settings, with the selected chip highlighted and each half of its row tappable.
-void localeChoice(Canvas& c, const Theme& th, const ScreenState& s, Key key, const char* label,
-                  const char* sample, int sampleSize, int col, int y, bool selected, uint32_t t, Next& next) {
-  const int x = 6 + col * (W / 2), w = W / 2 - 12, h = 42;
-  c.roundRect(x, y, w, h, 6, selected ? th.hi : th.faint);
-  if (!selected) c.roundRect(x + 2, y + 2, w - 4, h - 4, 5, flashing(s, key, t, next) ? th.faint : th.face);
-  const int size = c.measureText(kSmall, 2, label) <= w - 6 ? 2 : 1;
-  c.text(kSmall, size, x + w / 2, y + (sample ? 17 : 26), label, selected ? th.onHi : th.text, Align::Center);
-  if (sample) c.text(kSmall, sampleSize, x + w / 2, y + 35, sample, selected ? th.onHi : th.dim, Align::Center);
-}
-
+// Page two uses the same yellow menu tiles and choice chips as UNITS on page one.
 void drawLocalization(Canvas& c, const ScreenState& s, const ScreenStyle& st, const Theme& th, uint32_t t, Next& next) {
-  c.text(kSmall, 2, W / 2, 26, "LOCALIZATION", th.text, Align::Center);
-  c.text(kSmall, 2, W / 2, 59, "LANGUAGE", th.dim, Align::Center);
-  localeChoice(c, th, s, Key::LanguageEnglish, "EN", "ENGLISH", 1, 0, 69, st.language == Language::English, t, next);
-  localeChoice(c, th, s, Key::LanguageSlovak, "SK", "SLOVENČINA", 1, 1, 69, st.language == Language::Slovak, t, next);
-  c.text(kSmall, 2, W / 2, 139, "TIME FORMAT", th.dim, Align::Center);
-  localeChoice(c, th, s, Key::Clock12h, "12 H", "8:30 PM", 2, 0, 149, !st.clock24, t, next);
-  localeChoice(c, th, s, Key::Clock24h, "24 H", "20:30", 2, 1, 149, st.clock24, t, next);
-  backBar(c, th, s, st.pet == Pet::Unset ? "INFO" : "MENU 2/2", t, next);
+  static const char* const languages[] = {"EN", "SK"};
+  static const char* const clocks[] = {"12H", "24H"};
+  const int rows = tileRows(Bar::Localization);
+  for (int i = 0; i < rows * 2; ++i) {
+    const Key k = tileAt(Bar::Localization, i);
+    if (k == Key::None) continue;
+    const bool language = k == Key::Language;
+    const char* label = language ? "LANGUAGE" : "TIME FMT";
+    const int w = W / 2, x = i % 2 * w, y = i / 2 * BAR_Y / rows;
+    const int h = (i / 2 + 1) * BAR_Y / rows - y;
+    c.roundRect(x + 4, y + 4, w - 8, h - 8, 8, flashing(s, k, t, next) ? th.faint : th.face);
+    choiceChips(c, th, language ? languages : clocks,
+                language ? st.language == Language::English : !st.clock24,
+                x + w / 2, y + 6, language ? 30 : 36);
+    c.text(kSmall, c.measureText(kSmall, 2, label) <= w - 12 ? 2 : 1,
+           x + w / 2, y + h - 10, label, th.text, Align::Center);
+  }
+  const BarKey keys[] = {{Key::Back, kBackIcon, "BACK", th.text}};
+  bar(c, th, s, keys, 1, t, next, W / 3);
+  c.rect(W / 3, BAR_Y + 14, 1, 50, th.faint);
 }
 
 void drawMenu(Canvas& c, const ScreenState& s, const ScreenStyle& st, uint32_t t, Next& next) {

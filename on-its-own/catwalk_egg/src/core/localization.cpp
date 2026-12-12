@@ -213,7 +213,7 @@ constexpr Translation kSlovak[] = {
     {"THIS CAT WILL", "TÁTO MAČKA"},
     {"THIS LATER.", "NEZMENÍŠ."},
     {"TIME", "ČAS"},
-    {"TIME FORMAT", "FORMÁT ČASU"},
+    {"TIME FMT", "FORMÁT"},
     {"TIME NOW", "AKTUÁLNY ČAS"},
     {"TO SCOOP IT", "A ODSTRÁŇ ICH"},
     {"TO SWITCH OFF", "NA VYPNUTIE"},

@@ -777,10 +777,8 @@ void App::updateMenus(uint32_t nowMs, Event b, Event p, Key key) {
     else if (key == Key::Height) openSetup(SetupPage::Height, SetupFrom::Menu, nowMs);
     else if (key == Key::Clock) openSetup(SetupPage::Date, SetupFrom::Menu, nowMs);
   } else if (mode_ == Mode::Localization) {
-    if (key == Key::LanguageEnglish) setLanguage(Language::English, nowMs);
-    else if (key == Key::LanguageSlovak) setLanguage(Language::Slovak, nowMs);
-    else if (key == Key::Clock12h) setClock24(false, nowMs);
-    else if (key == Key::Clock24h) setClock24(true, nowMs);
+    if (key == Key::Language) setLanguage(config_.language == Language::English ? Language::Slovak : Language::English, nowMs);
+    else if (key == Key::ClockFormat) setClock24(!config_.clock24, nowMs);
   } else if (mode_ == Mode::Care) {
     if (key == Key::Feed) startFeed(nowMs);
     else if (key == Key::Litter) startLitter(nowMs);

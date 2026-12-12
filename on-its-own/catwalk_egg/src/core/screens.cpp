@@ -466,7 +466,7 @@ void bar(Canvas& c, const Theme& th, const ScreenState& s, const BarKey* keys, i
   }
 }
 
-// BACK in its usual third and a link to the localization settings in the rest of the footer.
+// BACK in its usual third; MENU uses an arrow alone to page forward. INFO names its link.
 void localizationBar(Canvas& c, const Theme& th, const ScreenState& s, bool fromMenu, uint32_t t, Next& next) {
   const BarKey keys[] = {{Key::Back, kBackIcon, "BACK", th.text}};
   bar(c, th, s, keys, 1, t, next, W / 3);
@@ -475,9 +475,9 @@ void localizationBar(Canvas& c, const Theme& th, const ScreenState& s, bool from
     next.at(t, s.pressedUntilMs);
   }
   c.rect(W / 3, BAR_Y + 14, 1, 50, th.faint);
-  c.icon(kPlayIcon, W * 2 / 3 - kPlayIcon.w, BAR_Y + 12, th.accent);
-  c.text(kSmall, 2, W * 2 / 3, 249, "LOCALIZATION", th.text, Align::Center);
-  if (fromMenu) c.text(kSmall, 1, W * 2 / 3, 267, "2/2", th.dim, Align::Center);
+  const int y = fromMenu ? BAR_Y + (H - BAR_Y) / 2 - kPlayIcon.h : BAR_Y + 12;
+  c.icon(kPlayIcon, W * 2 / 3 - kPlayIcon.w, y, th.accent);
+  if (!fromMenu) c.text(kSmall, 2, W * 2 / 3, 249, "LOCALIZATION", th.text, Align::Center);
 }
 
 void groundLine(Canvas& c, const char* str, uint16_t color, bool arrow) {
