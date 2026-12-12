@@ -433,6 +433,78 @@ TEST(menu_has_time_and_height_and_no_radio) {
   CHECK(e.ui.setup.from == SetupFrom::Menu);
 }
 
+TEST(slovak_language_switch_is_saved_and_restored) {
+  fake::Storage s;
+  {
+    Egg e(s);
+    hatch(e);
+    e.tap(40, kBarY);
+    CHECK(e.mode() == Mode::Menu);
+    CHECK(e.app.config().language == Language::English);
+    CHECK(keyAt(Bar::Menu, 160, kBarY) == Key::Language);
+    e.tap(160, kBarY);
+    CHECK(e.mode() == Mode::Menu);
+    CHECK(e.app.config().language == Language::Slovak);
+    CHECK(s.config.language == Language::Slovak);
+    CHECK(e.ui.shotStyle.language == Language::Slovak);
+    e.ui.shot("sk-menu");
+    e.tap(40, kBarY);
+    e.ui.shot("sk-home");
+    e.tap(120, kBarY);
+    e.ui.shot("sk-care");
+    e.tap(40, kBarY);
+    e.tap(200, kBarY);
+    e.ui.shot("sk-info");
+    e.paint();
+  }
+  Egg e(s);
+  e.tick();
+  CHECK(e.app.config().language == Language::Slovak);
+  CHECK(e.ui.shotStyle.language == Language::Slovak);
+  e.tap(40, kBarY);
+  e.tap(160, kBarY);
+  CHECK(e.app.config().language == Language::English);
+  CHECK(s.config.language == Language::English);
+}
+
+TEST(slovak_language_can_be_chosen_before_hatching) {
+  fake::Storage s;
+  Egg e(s);
+  CHECK(e.app.config().language == Language::English);
+  CHECK(keyAt(Bar::InfoEgg, 160, kBarY) == Key::Language);
+  e.tap(40, kBarY);
+  CHECK(e.mode() == Mode::Info);
+  e.tap(160, kBarY);
+  CHECK(e.app.config().language == Language::Slovak);
+  CHECK(s.config.language == Language::Slovak);
+  CHECK(e.ui.shotStyle.language == Language::Slovak);
+  e.ui.shot("sk-egg-language");
+}
+
+TEST(slovak_utf8_letters_have_one_glyph_and_keep_their_advance) {
+  const char* const marks[] = {"Á", "Ä", "Č", "Ď", "É", "Í", "Ĺ", "Ľ", "Ň",
+                              "Ó", "Ô", "Ŕ", "Š", "Ť", "Ú", "Ý", "Ž"};
+  const char* const bases[] = {"A", "A", "C", "D", "E", "I", "L", "L", "N",
+                              "O", "O", "R", "S", "T", "U", "Y", "Z"};
+  std::vector<uint16_t> pixels(kScreenW * kScreenH);
+  Canvas c(pixels.data());
+  for (const LunaFont* f : {&LunaBig8, &LunaSmall8}) {
+    for (size_t i = 0; i < sizeof(marks) / sizeof(marks[0]); ++i) {
+      CHECK_EQ(Canvas::measure(*f, 2, marks[i]), Canvas::measure(*f, 2, bases[i]));
+      c.fill(0);
+      c.text(*f, 2, 20, 40, bases[i], 0xffff);
+      const auto ascii = pixels;
+      c.fill(0);
+      c.text(*f, 2, 20, 40, marks[i], 0xffff);
+      CHECK(pixels != ascii);
+    }
+  }
+  c.setLanguage(Language::Slovak);
+  CHECK_EQ(std::string(c.tr("BACK")), "SPÄŤ");
+  CHECK_EQ(c.measureText(LunaSmall8, 2, "BACK"), Canvas::measure(LunaSmall8, 2, "SPÄŤ"));
+  CHECK_EQ(std::string(c.tr("unknown")), "unknown");
+}
+
 TEST(care_has_feed_litter_fetch_and_play) {
   CHECK_EQ(tileRows(Bar::Care), 2);
   CHECK(tileAt(Bar::Care, 0) == Key::Feed);

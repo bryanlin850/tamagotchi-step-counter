@@ -7,6 +7,7 @@
 #include <stdint.h>
 
 #include "distance.h"
+#include "localization.h"
 
 namespace luna {
 
@@ -23,6 +24,7 @@ struct DeviceConfig {
   uint16_t heightCm = kDefaultHeightCm;
   bool heightMetric = false;  // the height page shows cm, else feet and inches
   bool miles = true;  // MI or KM on its screens
+  Language language = Language::English;
   bool sound = true;  // SOUND on MENU: off mutes every beep and ring
   uint32_t stepGoal = 10000;  // steps a day
 };

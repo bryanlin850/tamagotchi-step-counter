@@ -558,7 +558,7 @@ constexpr uint16_t kGold = rgb565(0xf0c030), kGoldDark = rgb565(0xb88018), kHear
 void heartBadge(Canvas& c, const Look& lk, int right, int top, uint8_t hearts, bool gold) {
   char text[8];
   snprintf(text, sizeof(text), "+%u", hearts);
-  const int tw = Canvas::measure(kSmall, 2, text), w = 4 + tw + 3 + kSmallHeartIcon.w + 4, h = 15;
+  const int tw = c.measureText(kSmall, 2, text), w = 4 + tw + 3 + kSmallHeartIcon.w + 4, h = 15;
   const int x = right - w;
   c.roundRect(x, top, w, h, 4, lk.ink);
   c.roundRect(x + 1, top + 1, w - 2, h - 2, 3, gold && hearts ? kGold : rgb565(0xffffff));
@@ -630,8 +630,8 @@ void drawGame(Canvas& c, const ScreenState& s, const ScreenStyle& st, uint32_t t
   // each, filled as it comes: CATCHES 2/3.
   char count[24];
   const bool toGoal = v.goal && v.count < kMinCatches;
-  if (toGoal) snprintf(count, sizeof(count), "%s %u/%d", v.kind == GameKind::Fetch ? "FETCHES" : "CATCHES", v.count, kMinCatches);
-  else snprintf(count, sizeof(count), "%s %u", v.kind == GameKind::Fetch ? "FETCHES" : "CATCHES", v.count);
+  if (toGoal) snprintf(count, sizeof(count), "%s %u/%d", c.tr(v.kind == GameKind::Fetch ? "FETCHES" : "CATCHES"), v.count, kMinCatches);
+  else snprintf(count, sizeof(count), "%s %u", c.tr(v.kind == GameKind::Fetch ? "FETCHES" : "CATCHES"), v.count);
   // Outlined, light on dark, so it reads over the sky and the grass by night and by day.
   const uint16_t hud = cat ? rgb565(0xffffff) : lk.text, cheerInk = cat ? rgb565(0xf8d048) : lk.hi;
   const int countW = inkText(c, kSmall, 2, 10, 30, count, hud, lk.ink);  // low enough to clear the panel's rounded corner
@@ -688,14 +688,14 @@ void drawFind(Canvas& c, const ScreenState& s, const ScreenStyle& st, uint32_t t
   if (!card) {
     snprintf(line1, sizeof(line1), "%s", into < findMs ? (cat ? "WHAT'S THAT?" : "SNIFF SNIFF...")
                                                          : (cat ? "LOOK WHAT I FOUND!" : "LOOK!"));
-    if (v.goalPct) snprintf(line2, sizeof(line2), "%u%% OF STEP GOAL", v.goalPct);
+    if (v.goalPct) snprintf(line2, sizeof(line2), c.tr("%u%% OF STEP GOAL"), v.goalPct);
     else snprintf(line2, sizeof(line2), "AFTER THE WALK");
   } else {
     int order[kMaxItems];  // as TREASURES counts them: never a retired item
-    snprintf(line1, sizeof(line1), "%d OF %d FOUND", v.kinds, treasureOrder(st.pet, order));
+    snprintf(line1, sizeof(line1), c.tr("%d OF %d FOUND"), v.kinds, treasureOrder(st.pet, order));
     snprintf(line2, sizeof(line2), "%s", v.more ? "TAP FOR THE NEXT" : "TAP TO KEEP IT");
   }
-  const LunaFont& f1 = Canvas::measure(kBig, 2, line1) <= W - 8 ? kBig : kSmall;  // LOOK WHAT I FOUND! is wide
+  const LunaFont& f1 = c.measureText(kBig, 2, line1) <= W - 8 ? kBig : kSmall;  // LOOK WHAT I FOUND! is wide
   c.text(f1, 2, W / 2, 238, line1, card ? lk.text : lk.hi, Align::Center);
   c.text(kSmall, 2, W / 2, 264, line2, lk.dim, Align::Center);
   if (!card) return;
@@ -714,14 +714,14 @@ void drawFind(Canvas& c, const ScreenState& s, const ScreenStyle& st, uint32_t t
   }
   drawItem(c, st.pet, v.item, W / 2 - 32, 54, 4);
   int room = W - 60;
-  const LunaFont& f = Canvas::measure(kBig, 2, it.name) <= room ? kBig : kSmall;
+  const LunaFont& f = c.measureText(kBig, 2, it.name) <= room ? kBig : kSmall;
   c.text(f, 2, W / 2, 152, it.name, lk.text, Align::Center);
   if (v.isNew) {
     c.roundRect(W / 2 - 30, 160, 60, 18, 6, lk.pink);
     c.text(kSmall, 2, W / 2, 175, "NEW!", rgb565(0xffffff), Align::Center);
   } else {
     char have[24];
-    snprintf(have, sizeof(have), "YOU HAVE %u", v.count);
+    snprintf(have, sizeof(have), c.tr("YOU HAVE %u"), v.count);
     c.text(kSmall, 2, W / 2, 175, have, lk.dim, Align::Center);
   }
 }
@@ -749,13 +749,13 @@ void tradeCard(Canvas& c, const Look& lk, const TreasuresView& v, uint32_t t, Ne
   c.text(kBig, 2, lx + cell / 2, y + cell + 22, n, lk.text, Align::Center);
   c.text(kBig, 2, rx + cell / 2, y + cell + 22, "x1", lk.text, Align::Center);
   char name[24];
-  snprintf(name, sizeof(name), "GOLD %s", it.label);
-  const LunaFont& f = Canvas::measure(kBig, 2, name) <= W - 16 ? kBig : kSmall;
+  snprintf(name, sizeof(name), c.tr("GOLD %s"), c.tr(it.label));
+  const LunaFont& f = c.measureText(kBig, 2, name) <= W - 16 ? kBig : kSmall;
   c.text(f, 2, W / 2, 158, name, lk.text, Align::Center);
   char line[32];
-  snprintf(line, sizeof(line), "+%u HEARTS IN %s", kGoldHearts, it.use == Use::Fetch ? "FETCH" : "PLAY");
+  snprintf(line, sizeof(line), c.tr("+%u HEARTS IN %s"), kGoldHearts, c.tr(it.use == Use::Fetch ? "FETCH" : "PLAY"));
   c.text(kSmall, 2, W / 2, 176, line, lk.dim, Align::Center);
-  snprintf(line, sizeof(line), "YOU HAVE %u %s", v.left[v.selected], it.label);
+  snprintf(line, sizeof(line), c.tr("YOU HAVE %u %s"), v.left[v.selected], c.tr(it.label));
   c.text(kSmall, 2, W / 2, 192, line, lk.dim, Align::Center);
 
   // The bar: BACK, and TRADE in gold.
@@ -788,7 +788,7 @@ void drawTreasures(Canvas& c, const ScreenState& s, const ScreenStyle& st, uint3
   for (int i = 0; i < items; i++) kinds += found(order[i]) ? 1 : 0;
   c.text(kBig, 2, W / 2, 30, "TREASURES", lk.text, Align::Center);
   char line[24];
-  snprintf(line, sizeof(line), "%d OF %d FOUND", kinds, items);
+  snprintf(line, sizeof(line), c.tr("%d OF %d FOUND"), kinds, items);
   c.text(kSmall, 2, W / 2, 50, line, lk.dim, Align::Center);
   pageArrows(c, lk, s, treasurePages(items), t, next);
   const int first = v.page * kTreasuresPerPage;
@@ -833,15 +833,15 @@ void drawTreasures(Canvas& c, const ScreenState& s, const ScreenStyle& st, uint3
   if (v.selected >= 0 && v.selected < itemCount(st.pet)) {
     const Item& it = itemAt(st.pet, v.selected);
     if (found(v.selected)) {
-      const LunaFont& f = Canvas::measure(kBig, 2, it.label) <= room ? kBig : kSmall;
+      const LunaFont& f = c.measureText(kBig, 2, it.label) <= room ? kBig : kSmall;
       c.text(f, 2, mid, 238, it.label, lk.text, Align::Center);
       char sub[32];
-      if (!v.cat) snprintf(sub, sizeof(sub), "A %s TOY", it.use == Use::Fetch ? "FETCH" : "PLAY");
+      if (!v.cat) snprintf(sub, sizeof(sub), c.tr("A %s TOY"), c.tr(it.use == Use::Fetch ? "FETCH" : "PLAY"));
       else if (v.traded) snprintf(sub, sizeof(sub), "+1 GOLD!");
-      else if (it.rarity == Rarity::Rare) snprintf(sub, sizeof(sub), "%u GOLD", v.gold[v.selected]);
-      else if (v.gold[v.selected] && !trade) snprintf(sub, sizeof(sub), "%u LEFT, %u GOLD", v.left[v.selected], v.gold[v.selected]);
-      else snprintf(sub, sizeof(sub), "%u LEFT", v.left[v.selected]);
-      c.text(kSmall, Canvas::measure(kSmall, 2, sub) <= room ? 2 : 1, mid, 262, sub, v.traded ? kGoldDark : lk.dim,
+      else if (it.rarity == Rarity::Rare) snprintf(sub, sizeof(sub), c.tr("%u GOLD"), v.gold[v.selected]);
+      else if (v.gold[v.selected] && !trade) snprintf(sub, sizeof(sub), c.tr("%u LEFT, %u GOLD"), v.left[v.selected], v.gold[v.selected]);
+      else snprintf(sub, sizeof(sub), c.tr("%u LEFT"), v.left[v.selected]);
+      c.text(kSmall, c.measureText(kSmall, 2, sub) <= room ? 2 : 1, mid, 262, sub, v.traded ? kGoldDark : lk.dim,
              Align::Center);
     } else {
       c.text(kBig, 2, mid, 238, "?????", lk.text, Align::Center);
@@ -933,7 +933,7 @@ void drawToys(Canvas& c, const ScreenState& s, const ScreenStyle& st, uint32_t t
   c.fill(lk.sky);
   c.text(kBig, 2, W / 2, 30, v.kind == GameKind::Fetch ? "FETCH TOYS" : "PLAY TOYS", lk.text, Align::Center);
   char line1[24];
-  snprintf(line1, sizeof(line1), "%d OF %d FOUND", found, n);
+  snprintf(line1, sizeof(line1), c.tr("%d OF %d FOUND"), found, n);
   c.text(kSmall, 2, W / 2, 50, line1, lk.dim, Align::Center);
   pageArrows(c, lk, s, treasurePages(n + 1), t, next);
 
@@ -977,7 +977,7 @@ void drawToys(Canvas& c, const ScreenState& s, const ScreenStyle& st, uint32_t t
     c.text(kSmall, 2, mid, 262, "NOT FOUND YET", lk.dim, Align::Center);
   } else {
     const char* label = v.inUse >= 0 ? itemAt(st.pet, v.inUse).label : ownToyLabel(st.pet, use);
-    const LunaFont& f = Canvas::measure(kBig, 2, label) <= W * 2 / 3 - 8 ? kBig : kSmall;
+    const LunaFont& f = c.measureText(kBig, 2, label) <= W * 2 / 3 - 8 ? kBig : kSmall;
     c.text(f, 2, mid, 238, label, lk.text, Align::Center);
     c.text(kSmall, 2, mid, 262, "IN USE", lk.dim, Align::Center);
   }

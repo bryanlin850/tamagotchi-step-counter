@@ -168,6 +168,7 @@ void shakeHint(Canvas& c, const Theme& th, uint32_t t, Next& next, bool lined);
 
 // The screens drawn in other files.
 // care_screens.cpp: MENU and its pages (Screen::Menu), CARE and its actions (Screen::Care).
+void languageBar(Canvas& c, const Theme& th, const ScreenState& s, const ScreenStyle& st, uint32_t t, Next& next);
 void drawMenu(Canvas& c, const ScreenState& s, const ScreenStyle& st, uint32_t t, Next& next);
 void drawCare(Canvas& c, const ScreenState& s, const ScreenStyle& st, uint32_t t, Next& next);
 // A reminder ringing (Screen::Ring), and the bubble over the pet on the home screen while one waits.

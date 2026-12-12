@@ -194,6 +194,7 @@ class App {
   void switchOff(uint32_t nowMs);
   void applyStyle();
   void toggleUnits(uint32_t nowMs);
+  void toggleLanguage(uint32_t nowMs);
   void watchCharge(uint32_t nowMs);
   // The home-like screens: MENU, CARE, INFO and the pages off them, where PWR holds count as on the
   // home screen. A dark screen goes back home from them.

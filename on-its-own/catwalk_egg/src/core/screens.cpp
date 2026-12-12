@@ -393,8 +393,8 @@ void grouped(uint32_t n, char* out, size_t len) {  // 1284 -> "1,284"
 double shownDistance(float metres, const ScreenStyle& st) { return st.miles ? metres / 1609.344 : metres / 1000.0; }
 const char* unit(const ScreenStyle& st) { return st.miles ? "MI" : "KM"; }
 
-// Text from the app or a network name, for the pixel fonts: capitals, and one ? for each character
-// outside ASCII (the fonts have nothing else), at most maxChars of them.
+// Imported names before translation: capitals and one ? for each character outside ASCII, at most
+// maxChars of them. The bow names are converted to catalog keys here.
 void shownText(const char* in, char* out, size_t maxChars) {
   size_t n = 0;
   for (const unsigned char* p = reinterpret_cast<const unsigned char*>(in); *p && n < maxChars; p++) {
@@ -463,12 +463,25 @@ void bar(Canvas& c, const Theme& th, const ScreenState& s, const BarKey* keys, i
     if (flash && s.pressed == keys[i].key) c.rect(x0, BAR_Y + 2, kw, H - BAR_Y - 2, th.face);
     if (i) c.rect(x0, BAR_Y + 14, 1, 50, th.faint);
     c.icon(keys[i].icon, x0 + kw / 2 - keys[i].icon.w, BAR_Y + 18, keys[i].color);
-    c.text(kSmall, 2, x0 + kw / 2, 262, keys[i].label, th.text, Align::Center);
+    c.text(kSmall, c.measureText(kSmall, 2, keys[i].label) <= kw - 2 ? 2 : 1, x0 + kw / 2, 262, keys[i].label, th.text, Align::Center);
   }
 }
 
+// BACK in its usual third and a language switch in the rest of the footer.
+void languageBar(Canvas& c, const Theme& th, const ScreenState& s, const ScreenStyle& st, uint32_t t, Next& next) {
+  const BarKey keys[] = {{Key::Back, kBackIcon, "BACK", th.text}};
+  bar(c, th, s, keys, 1, t, next, W / 3);
+  if (s.pressed == Key::Language && before(t, s.pressedUntilMs)) {
+    c.rect(W / 3, BAR_Y + 2, W * 2 / 3, H - BAR_Y - 2, th.face);
+    next.at(t, s.pressedUntilMs);
+  }
+  c.rect(W / 3, BAR_Y + 14, 1, 50, th.faint);
+  c.text(kSmall, 2, W * 2 / 3, 230, "LANGUAGE", th.dim, Align::Center);
+  c.text(kBig, 2, W * 2 / 3, 257, st.language == Language::Slovak ? "SK" : "EN", th.text, Align::Center);
+}
+
 void groundLine(Canvas& c, const char* str, uint16_t color, bool arrow) {
-  int w = Canvas::measure(kSmall, 2, str) + (arrow ? 18 : 0);
+  int w = c.measureText(kSmall, 2, str) + (arrow ? 18 : 0);
   int x = W / 2 - w / 2;
   c.text(kSmall, 2, x, 193, str, color);
   if (arrow) c.icon(kPlayIcon, x + w - 10, 183, color, 1);
@@ -483,7 +496,7 @@ int outlinedText(Canvas& c, int x, int y, const char* str, uint16_t color, uint1
 
 // A tag against the left edge, centred on a row: a triangle pointing out at the button and a word.
 void buttonTag(Canvas& c, const Theme& th, int row, const char* word, uint16_t border) {
-  const int w = 15 + Canvas::measure(kSmall, 2, word) + 4;  // from the edge: triangle, gap, word, gap
+  const int w = 15 + c.measureText(kSmall, 2, word) + 4;  // from the edge: triangle, gap, word, gap
   c.roundRect(-6, row - 8, w + 7, 16, 5, border);
   c.roundRect(-6, row - 7, w + 6, 14, 4, th.face);
   c.icon(kButtonIcon, 3, row - kButtonIcon.h, th.text);
@@ -569,7 +582,7 @@ void stepsLine(Canvas& c, const Theme& th, uint32_t steps, uint32_t goal) {
   grouped(std::min<uint32_t>(steps, 99999), now, sizeof(now));
   grouped(goal, target, sizeof(target));
   snprintf(line, sizeof(line), "%s / %s", now, target);
-  int w = Canvas::measure(kSmall, 2, line) + 22;
+  int w = c.measureText(kSmall, 2, line) + 22;
   int x = W / 2 - w / 2;
   bowl(c, th, x, 184, steps, goal);
   groundText(c, th, x + 22, line, th.mint);
@@ -584,7 +597,7 @@ bool lowBattery(const IdleView& v) { return v.chargeMe && !v.charging; }
 // CHARGE ME! in a small speech bubble up to his left, under his mood bar, in ink on cream as his
 // reminders are said, so it reads at a glance; the steps keep the ground line.
 void chargeBubble(Canvas& c, const Theme& th) {
-  const int w = 6 + std::max(Canvas::measure(kSmall, 2, "CHARGE"), Canvas::measure(kSmall, 2, "ME!")) + 6, h = 38;
+  const int w = 6 + std::max(c.measureText(kSmall, 2, "CHARGE"), c.measureText(kSmall, 2, "ME!")) + 6, h = 38;
   const int x = 6, y = kMoodBarTop + kMoodBarHigh + 5;
   speech(c, th, x, y, w, h, x + w - 20, 1);
   c.text(kSmall, 2, x + w / 2, y + 16, "CHARGE", th.shadow, Align::Center);
@@ -604,7 +617,7 @@ void drawCatHatching(Canvas& c, const ScreenState& s, const ScreenStyle& st, uin
   eggShell(c, kPetFeet, 0, v.catPct < 0 ? 0 : v.catPct);
   clockLine(c, th, s, t, still);
   battery(c, th, v.batteryPct, v.charging, kLowBatteryPct, 1);
-  groundText(c, th, W / 2 - Canvas::measure(kSmall, 2, "HATCHING") / 2, "HATCHING", th.mint);
+  groundText(c, th, W / 2 - c.measureText(kSmall, 2, "HATCHING") / 2, "HATCHING", th.mint);
   c.rect(0, BAR_Y, W, H - BAR_Y, th.panel);
   c.rect(0, BAR_Y, W, 2, th.faint);
   (void)st;
@@ -690,14 +703,14 @@ void gainToy(Canvas& c, const Theme& th, const ScreenState& s, const ScreenStyle
   drawGainToy(c, st, s.gainToy, x, y, t, next);
   char left[8];
   snprintf(left, sizeof(left), "x%d", std::min<int>(s.gainLeft, 999));
-  const int w = Canvas::measure(kSmall, 2, left) + 8;
+  const int w = c.measureText(kSmall, 2, left) + 8;
   c.rect(x + 44, y + 22, w, 16, th.text);
   c.rect(x + 45, y + 23, w - 2, 14, rgb565(0xffffff));
   c.text(kSmall, 2, x + 48, y + 35, left, th.text);
   if (s.gainHearts) {
     outlinedText(c, x + 44, y + 14, "-1", kMoodHeart, th.text);
   } else {
-    const int kw = Canvas::measure(kSmall, 2, "KEPT") + 8;
+    const int kw = c.measureText(kSmall, 2, "KEPT") + 8;
     c.rect(x + 44, y + 2, kw, 16, th.text);
     c.rect(x + 45, y + 3, kw - 2, 14, kMoodHappy);
     c.text(kSmall, 2, x + 48, y + 15, "KEPT", th.text);
@@ -707,7 +720,7 @@ void gainToy(Canvas& c, const Theme& th, const ScreenState& s, const ScreenStyle
 void gainBubble(Canvas& c, const Theme& th, const ScreenState& s) {
   char text[8];
   snprintf(text, sizeof(text), "+%u", s.gainHearts);
-  const int tw = Canvas::measure(kBig, 2, text), hw = kMoodHeartIcon.w * 2, w = 10 + tw + 6 + hw + 10, h = kGainBubbleH;
+  const int tw = c.measureText(kBig, 2, text), hw = kMoodHeartIcon.w * 2, w = 10 + tw + 6 + hw + 10, h = kGainBubbleH;
   const int x = 6, y = gainBubbleTop(s);
   speech(c, th, x, y, w, h, x + w - 20, 1);
   c.text(kBig, 2, x + 10, y + h / 2 + 8, text, th.shadow);
@@ -719,9 +732,9 @@ void gainBubble(Canvas& c, const Theme& th, const ScreenState& s) {
 void usedLine(Canvas& c, const Theme& th, const ScreenState& s) {
   const Item& it = itemAt(Pet::Cat, s.gainToy.item);
   char line[40];
-  snprintf(line, sizeof(line), "%s%s USED, %d LEFT", s.gainToy.gold ? "GOLD " : "", it.label, s.gainLeft);
-  if (Canvas::measure(kSmall, 2, line) > W - 8) snprintf(line, sizeof(line), "%s%s USED", s.gainToy.gold ? "GOLD " : "", it.label);
-  groundText(c, th, W / 2 - Canvas::measure(kSmall, 2, line) / 2, line, th.mint);
+  snprintf(line, sizeof(line), c.tr("%s%s USED, %d LEFT"), s.gainToy.gold ? c.tr("GOLD ") : "", c.tr(it.label), s.gainLeft);
+  if (c.measureText(kSmall, 2, line) > W - 8) snprintf(line, sizeof(line), c.tr("%s%s USED"), s.gainToy.gold ? c.tr("GOLD ") : "", c.tr(it.label));
+  groundText(c, th, W / 2 - c.measureText(kSmall, 2, line) / 2, line, th.mint);
 }
 
 // On the ground line for a care he already had today, where his steps are. His name doesn't fit
@@ -731,7 +744,7 @@ void alreadyLine(Canvas& c, const Theme& th, CatCare kind) {
                      : kind == CatCare::Play ? "ALREADY PLAYED TODAY"
                      : kind == CatCare::Feed ? "ALREADY ATE TODAY"
                                              : "LITTER ALREADY CLEAN";
-  groundText(c, th, W / 2 - Canvas::measure(kSmall, 2, line) / 2, line, th.mint);
+  groundText(c, th, W / 2 - c.measureText(kSmall, 2, line) / 2, line, th.mint);
 }
 
 // What he does: the petting clip, trotting while steps come in, else his mood (the dog's restless
@@ -916,7 +929,7 @@ void drawSwitchingOff(Canvas& c, const ScreenState& s, const ScreenStyle& st, ui
     drawScene(c, scene_cat_sleep, t, next);
     drawPet(c, art(Art::PetCatSleeping), t, next);
     const char* saved = "STEPS SAVED";
-    groundText(c, th, W / 2 - Canvas::measure(kSmall, 2, saved) / 2, saved, th.mint);
+    groundText(c, th, W / 2 - c.measureText(kSmall, 2, saved) / 2, saved, th.mint);
   } else {
     eggScene(c, 0, 0, t, next);
   }
@@ -950,7 +963,7 @@ void drawEggIdle(Canvas& c, const ScreenState& s, const ScreenStyle& st, uint32_
 
 // A number in the big font with its unit after it, centred as a pair.
 void bigNumber(Canvas& c, const Theme& th, const char* number, const char* unitText, int y) {
-  int bw = Canvas::measure(kBig, 3, number), uw = Canvas::measure(kSmall, 2, unitText);
+  int bw = c.measureText(kBig, 3, number), uw = c.measureText(kSmall, 2, unitText);
   int x = W / 2 - (bw + 8 + uw) / 2;
   c.text(kBig, 3, x, y, number, th.text);
   c.text(kSmall, 2, x + bw + 8, y, unitText, th.dim);
@@ -969,8 +982,8 @@ void row(Canvas& c, const Theme& th, int i, int top, const char* key, const char
 void stepNumber(Canvas& c, const Theme& th, uint32_t n, const char* unitText, int y) {
   char s[16];
   grouped(n, s, sizeof(s));
-  int size = Canvas::measure(kBig, 3, s) + 8 + Canvas::measure(kSmall, 2, unitText) <= W - 16 ? 3 : 2;
-  int bw = Canvas::measure(kBig, size, s), uw = Canvas::measure(kSmall, 2, unitText);
+  int size = c.measureText(kBig, 3, s) + 8 + c.measureText(kSmall, 2, unitText) <= W - 16 ? 3 : 2;
+  int bw = c.measureText(kBig, size, s), uw = c.measureText(kSmall, 2, unitText);
   int x = W / 2 - (bw + 8 + uw) / 2;
   c.text(kBig, size, x, y, s, th.text);
   c.text(kSmall, 2, x + bw + 8, y, unitText, th.dim);
@@ -1005,7 +1018,9 @@ void drawStepWeek(Canvas& c, const Theme& th, const StatsView& v, const char* me
     for (int x = x0 - 4; x < x0 + span + 4; x += 6) c.rect(x, y, 3, 1, th.text);
   }
   if (v.weekday >= 0) {
-    static const char* const letters[] = {"S", "M", "T", "W", "T", "F", "S"};
+    static const char* const en[] = {"S", "M", "T", "W", "T", "F", "S"};
+    static const char* const sk[] = {"NE", "PO", "UT", "ST", "ŠT", "PI", "SO"};
+    const auto* letters = c.language() == Language::Slovak ? sk : en;
     for (int i = 0; i < n; i++) {
       const char* letter = letters[(v.weekday - (n - 1 - i) + 7 * n) % 7];
       c.text(kSmall, 2, x0 + i * (bwid + gap) + bwid / 2, 176, letter, i == n - 1 ? th.hi : th.dim, Align::Center);
@@ -1013,9 +1028,9 @@ void drawStepWeek(Canvas& c, const Theme& th, const StatsView& v, const char* me
   }
   if (!met) return;  // an unhatched egg has no goal to meet
   char s[24];
-  snprintf(s, sizeof(s), "%lu OF 7 %s", static_cast<unsigned long>(metDays), met);
+  snprintf(s, sizeof(s), c.tr("%lu OF 7 %s"), static_cast<unsigned long>(metDays), c.tr(met));
   c.text(kSmall, 2, 24, 196, s, th.text);
-  snprintf(s, sizeof(s), "STREAK %lu", static_cast<unsigned long>(v.streak));
+  snprintf(s, sizeof(s), c.tr("STREAK %lu"), static_cast<unsigned long>(v.streak));
   c.text(kSmall, 2, 216, 196, s, th.hi, Align::Right);
 }
 
@@ -1027,7 +1042,7 @@ void drawStepAllTime(Canvas& c, const Theme& th, const StatsView& v, const Scree
   c.text(kSmall, 2, W / 2, 76, "STEPS", th.dim, Align::Center);
   int i = 0;
   if (met) {
-    snprintf(key, sizeof(key), "DAYS %s", met);
+    snprintf(key, sizeof(key), c.tr("DAYS %s"), c.tr(met));
     snprintf(s, sizeof(s), "%lu/%lu", static_cast<unsigned long>(v.daysMet), static_cast<unsigned long>(v.daysCounted));
     row(c, th, i++, 108, key, s);
     snprintf(s, sizeof(s), "%lu", static_cast<unsigned long>(v.bestStreak));
@@ -1088,7 +1103,12 @@ void drawInfo(Canvas& c, const ScreenState& s, const ScreenStyle& st, uint32_t t
   row(c, th, i++, 80, "BATTERY", value);
   if (v.hatched) {
     if (!v.ageKnown) snprintf(value, sizeof(value), "--");
-    else snprintf(value, sizeof(value), "%lu %s", static_cast<unsigned long>(v.daysOld), v.daysOld == 1 ? "DAY" : "DAYS");
+    else {
+      const char* days = c.tr(v.daysOld == 1 ? "DAY" : "DAYS");
+      if (c.language() == Language::Slovak)
+        days = v.daysOld == 1 ? "DEŇ" : v.daysOld >= 2 && v.daysOld <= 4 ? "DNI" : "DNÍ";
+      snprintf(value, sizeof(value), "%lu %s", static_cast<unsigned long>(v.daysOld), days);
+    }
     row(c, th, i++, 80, "CAT'S AGE", value);
   }
   grouped(v.totalSteps, value, sizeof(value));
@@ -1097,7 +1117,7 @@ void drawInfo(Canvas& c, const ScreenState& s, const ScreenStyle& st, uint32_t t
   // RESET EGG once there is a cat to reset; an unhatched egg has BACK alone.
   const BarKey keys[] = {{Key::Back, kBackIcon, "BACK", th.text}, {Key::Reset, kEggIcon, "RESET EGG", th.pink}};
   if (v.hatched) bar(c, th, s, keys, 2, t, next);
-  else bar(c, th, s, keys, 1, t, next, W / 3);
+  else languageBar(c, th, s, st, t, next);
   holdFeedback(c, th, s, t, next);
 }
 
@@ -1111,6 +1131,7 @@ bool onWalkClock(const ScreenState& s, Pet pet, uint32_t nowMs) {
 
 uint32_t drawScreen(Canvas& c, const ScreenState& s, const ScreenStyle& style, uint32_t nowMs) {
   using namespace kit;
+  c.setLanguage(style.language);
   Next next;
   switch (s.screen) {
     case Screen::Blank: c.fill(kOff); break;

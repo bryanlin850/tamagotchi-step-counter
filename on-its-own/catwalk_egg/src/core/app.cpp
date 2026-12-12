@@ -158,6 +158,8 @@ void App::update(uint32_t nowMs, const Inputs& in) {
         }
       } else if (b == Event::Short || p == Event::Short || key == Key::Back) {
         setMode(Mode::Idle, nowMs);
+      } else if (key == Key::Language && unhatched()) {
+        toggleLanguage(nowMs);
       } else if (key == Key::Reset && !unhatched()) {
         infoResetAsk_ = true;
         render(nowMs);
@@ -247,7 +249,7 @@ Bar App::barFor(Mode m) const {
     case Mode::Idle: return unhatched() ? Bar::HomeEgg : repainting_ ? Bar::Hatching : Bar::Home;
     case Mode::Hatching: return Bar::Hatching;
     case Mode::Stats: return Bar::Stats;
-    case Mode::Info: return infoResetAsk_ ? Bar::ResetAsk : Bar::Info;
+    case Mode::Info: return infoResetAsk_ ? Bar::ResetAsk : unhatched() ? Bar::InfoEgg : Bar::Info;
     case Mode::Menu: return Bar::Menu;
     case Mode::Care: return Bar::Care;
     case Mode::Reminders: return menuHatching_ ? Bar::RemindersSetup : Bar::Reminders;
@@ -545,7 +547,16 @@ void App::applyStyle() {
   ScreenStyle st;
   st.miles = config_.miles;
   st.pet = config_.pet;
+  st.language = config_.language;
   d_.ui.setStyle(st);
+}
+
+// Language on MENU or on the unhatched egg's INFO, saved at once.
+void App::toggleLanguage(uint32_t nowMs) {
+  config_.language = config_.language == Language::English ? Language::Slovak : Language::English;
+  d_.storage.saveConfig(config_);
+  applyStyle();
+  render(nowMs);
 }
 
 // UNITS on MENU, saved at once.
@@ -745,6 +756,7 @@ void App::updateMenus(uint32_t nowMs, Event b, Event p, Key key) {
     else if (key == Key::Goal) setMode(Mode::Goal, nowMs);
     else if (key == Key::Units) toggleUnits(nowMs);
     else if (key == Key::Sound) toggleSound(nowMs);
+    else if (key == Key::Language) toggleLanguage(nowMs);
     else if (key == Key::Treasures) openTreasures(nowMs);
     else if (key == Key::Height) openSetup(SetupPage::Height, SetupFrom::Menu, nowMs);
     else if (key == Key::Clock) openSetup(SetupPage::Date, SetupFrom::Menu, nowMs);

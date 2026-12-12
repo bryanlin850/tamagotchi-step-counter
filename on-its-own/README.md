@@ -12,6 +12,10 @@ The version that pairs with the CatWalk app on an iPhone, syncs over Wi-Fi and u
 Wi-Fi is in [`../with-the-app`](../with-the-app). An egg moved from one to the other starts over as
 a new egg with a new cat.
 
+The display supports English (default) and Slovak (Slovenčina). Tap **LANGUAGE / EN** in the MENU
+footer (or INFO before hatching) to switch to Slovak; tap **JAZYK / SK** to switch back. The
+selection is saved in flash and does not reset the cat.
+
 ## The hardware
 
 - **Waveshare ESP32-S3-Touch-LCD-1.69**, board revision **V2.1** (printed on the board). It has the

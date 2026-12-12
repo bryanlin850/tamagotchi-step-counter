@@ -213,6 +213,7 @@ struct ScreenStyle {
   // The home screen's tags by the two side buttons say what each does (MENU, OFF) instead of
   // naming them, BOOT and PWR.
   bool buttonActions = false;
+  Language language = Language::English;
 };
 
 // The touch bar along the bottom of the screen, from kBarTop down: MENU, CARE and INFO on the idle
@@ -239,6 +240,7 @@ enum class Key {
   Reset,   // INFO's RESET EGG
   Clock,   // MENU's TIME
   Height,  // MENU's HEIGHT
+  Language,  // MENU's language switch
 };
 enum class Bar {
   None, Home, Stats, Info, ResetAsk,
@@ -255,6 +257,7 @@ enum class Bar {
   Meet, Ask, Bow, RemindersSetup, GoalSetup,
   // HEIGHT (feet and inches, or centimetres), DATE and TIME, wherever they opened from.
   HeightFtIn, HeightCm, Date, Time,
+  InfoEgg,  // the unhatched egg can choose its language before setup
 };
 constexpr int kScreenW = 240, kScreenH = 280;
 constexpr int kBarTop = 200;
