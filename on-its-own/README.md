@@ -16,6 +16,7 @@ MENU's footer opens a second settings page, **LOCALIZATION** (also accessible fr
 hatching). Choose English (default) or Slovak (Slovenčina), and independently 12-hour AM/PM
 (default) or 24-hour time. Both preferences are saved in flash and do not reset the cat. The
 clock format applies to the home clock, reminder times, feeding time and the time-setting screen.
+Slovak also uses DD/MM/YYYY in the date editor; English keeps the original month/day/year order.
 
 ## The hardware
 

@@ -549,6 +549,50 @@ TEST(clock_24_hour_edit_has_two_columns_and_wraps_at_midnight) {
   CHECK_EQ(clock.minute, (minute + 1) % 60);
 }
 
+TEST(slovak_date_editor_is_day_month_year_and_english_keeps_month_first) {
+  fake::Storage s;
+  Egg e(s);
+  hatch(e);
+  e.clock.setUtc(epochFromCivil(CivilTime{2028, 1, 31, 15, 30, 0}));
+  e.tap(40, kBarY);
+  e.tap(160, kBarY);
+  e.tap(180, 90);  // Slovak
+  CHECK(e.app.config().language == Language::Slovak);
+  CHECK_EQ(civilFromEpoch(e.clock.nowUtc()).day, 31u);  // locale does not move the clock
+  e.tap(40, kBarY);
+  e.tap(60, 125);  // TIME opens DATE first
+  CHECK(e.ui.setup.page == SetupPage::Date);
+  CHECK_EQ(static_cast<unsigned>(e.ui.setup.day), 31u);
+  CHECK_EQ(static_cast<unsigned>(e.ui.setup.month), 1u);
+  e.ui.shot("sk-date-dd-mm-yyyy");
+  e.tap(40, 170);  // day down (left)
+  CHECK_EQ(static_cast<unsigned>(e.ui.setup.day), 30u);
+  CHECK_EQ(static_cast<unsigned>(e.ui.setup.month), 1u);
+  e.tap(120, 60);  // month up (middle); clamp to leap-year February
+  CHECK_EQ(static_cast<unsigned>(e.ui.setup.month), 2u);
+  CHECK_EQ(static_cast<unsigned>(e.ui.setup.day), 29u);
+  e.tap(200, 60);  // year up; clamp to Feb 28
+  CHECK_EQ(static_cast<unsigned>(e.ui.setup.year), 2029u);
+  CHECK_EQ(static_cast<unsigned>(e.ui.setup.day), 28u);
+  e.tap(kRightX, kBarY);  // TIME
+  e.tap(kRightX, kBarY);  // SAVE
+  const CivilTime saved = civilFromEpoch(e.clock.nowUtc());
+  CHECK_EQ(saved.day, 28u);
+  CHECK_EQ(saved.month, 2u);
+  CHECK_EQ(saved.year, 2029);
+  e.tap(160, kBarY);
+  e.tap(60, 90);  // English
+  e.tap(40, kBarY);
+  e.tap(60, 125);
+  CHECK(e.ui.setup.page == SetupPage::Date);
+  e.ui.shot("en-date-month-first");
+  e.tap(40, 60);  // month up (left)
+  CHECK_EQ(static_cast<unsigned>(e.ui.setup.month), 3u);
+  CHECK_EQ(static_cast<unsigned>(e.ui.setup.day), 28u);
+  e.tap(120, 60);  // day up (middle)
+  CHECK_EQ(static_cast<unsigned>(e.ui.setup.day), 29u);
+}
+
 TEST(slovak_utf8_letters_have_one_glyph_and_keep_their_advance) {
   const char* const marks[] = {"Á", "Ä", "Č", "Ď", "É", "Í", "Ĺ", "Ľ", "Ň",
                               "Ó", "Ô", "Ŕ", "Š", "Ť", "Ú", "Ý", "Ž"};

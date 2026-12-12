@@ -217,11 +217,20 @@ void drawDate(Canvas& c, const ScreenState& s, const Theme& th, uint32_t t, Next
   c.fill(th.sky);
   title(c, th, "TODAY'S DATE");
   spinKeys(c, th, s, 3, t, next);
-  char d[8], y[8];
-  snprintf(d, sizeof(d), "%u", static_cast<unsigned>(v.day));
-  snprintf(y, sizeof(y), "%u", static_cast<unsigned>(v.year));
-  spinValue(c, th, 0, 3, months[(v.month + 11) % 12], "MONTH");
-  spinValue(c, th, 1, 3, d, "DAY");
+  char d[8], m[8], y[8];
+  const bool dayFirst = c.language() == Language::Slovak;
+  snprintf(d, sizeof(d), dayFirst ? "%02u" : "%u", static_cast<unsigned>(v.day));
+  snprintf(m, sizeof(m), "%02u", static_cast<unsigned>(v.month));
+  snprintf(y, sizeof(y), "%04u", static_cast<unsigned>(v.year));
+  if (dayFirst) {
+    spinValue(c, th, 0, 3, d, "DAY");
+    spinValue(c, th, 1, 3, m, "MONTH");
+    c.text(kSmall, 2, W / 3, 128, "/", th.dim, Align::Center);
+    c.text(kSmall, 2, W * 2 / 3, 128, "/", th.dim, Align::Center);
+  } else {
+    spinValue(c, th, 0, 3, months[(v.month + 11) % 12], "MONTH");
+    spinValue(c, th, 1, 3, d, "DAY");
+  }
   spinValue(c, th, 2, 3, y, "YEAR");
   setupBar(c, th, s, t, next);
 }

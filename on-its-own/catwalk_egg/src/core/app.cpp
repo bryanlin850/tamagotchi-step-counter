@@ -1337,14 +1337,16 @@ int daysIn(int year, int month) {
 }
 }  // namespace
 
-// DATE's month, day and year, and TIME's hour, minute and AM or PM.
+// DATE's fields follow the chosen language; TIME follows the independent clock format.
 void App::spinClock(Key key) {
   const bool up = key == Key::Up0 || key == Key::Up1 || key == Key::Up2;
   const int col = up ? static_cast<int>(key) - static_cast<int>(Key::Up0) : static_cast<int>(key) - static_cast<int>(Key::Down0);
   const int d = up ? 1 : -1;
   if (setupPage_ == SetupPage::Date) {
-    if (col == 0) month_ = static_cast<uint8_t>((month_ - 1 + 12 + d) % 12 + 1);
-    else if (col == 1) day_ = static_cast<uint8_t>((day_ - 1 + daysIn(year_, month_) + d) % daysIn(year_, month_) + 1);
+    const int dayCol = config_.language == Language::Slovak ? 0 : 1;
+    const int monthCol = 1 - dayCol;
+    if (col == monthCol) month_ = static_cast<uint8_t>((month_ - 1 + 12 + d) % 12 + 1);
+    else if (col == dayCol) day_ = static_cast<uint8_t>((day_ - 1 + daysIn(year_, month_) + d) % daysIn(year_, month_) + 1);
     else year_ = static_cast<uint16_t>(std::max(2026, std::min(2099, year_ + d)));
     day_ = static_cast<uint8_t>(std::min<int>(day_, daysIn(year_, month_)));
   } else if (config_.clock24) {
