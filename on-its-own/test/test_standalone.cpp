@@ -433,6 +433,30 @@ TEST(menu_has_time_and_height_and_no_radio) {
   CHECK(e.ui.setup.from == SetupFrom::Menu);
 }
 
+TEST(menu_next_arrow_mirrors_back_and_has_a_matching_divider) {
+  ScreenState state;
+  state.screen = Screen::Menu;
+  state.menu.page = MenuPage::Menu;
+  ScreenStyle style;
+  style.pet = Pet::Cat;
+  for (Language language : {Language::English, Language::Slovak}) {
+    style.language = language;
+    std::vector<uint16_t> px(kScreenW * kScreenH);
+    Canvas c(px.data());
+    drawScreen(c, state, style, 400);
+    auto at = [&](int x, int y) { return px[y * kScreenW + x]; };
+    // The two 12 x 22 arrow icons are literal horizontal reflections, including color.
+    for (int y = kBarTop + 18; y < kBarTop + 40; ++y)
+      for (int x = 34; x < 46; ++x)
+        CHECK_EQ(at(x, y), at(kScreenW - 1 - x, y));
+    CHECK(at(34, kBarTop + 28) != at(120, kBarTop + 28)); // an actual arrow, not blank
+    for (int y = kBarTop + 14; y < kBarTop + 64; ++y) {
+      CHECK_EQ(at(kScreenW / 3, y), at(kScreenW * 2 / 3, y));
+      CHECK(at(kScreenW / 3, y) != at(kScreenW / 2, y));
+    }
+  }
+}
+
 TEST(localization_settings_are_saved_and_restored) {
   fake::Storage s;
   {
@@ -442,8 +466,12 @@ TEST(localization_settings_are_saved_and_restored) {
     CHECK(e.mode() == Mode::Menu);
     CHECK(e.app.config().language == Language::English);
     CHECK(!e.app.config().clock24);
-    CHECK(keyAt(Bar::Menu, 160, kBarY) == Key::Localization);
-    e.tap(160, kBarY);
+    CHECK(keyAt(Bar::Menu, 40, kBarY) == Key::Back);
+    CHECK(keyAt(Bar::Menu, 120, kBarY) == Key::None);
+    CHECK(keyAt(Bar::Menu, 200, kBarY) == Key::Localization);
+    e.tap(120, kBarY);
+    CHECK(e.mode() == Mode::Menu);
+    e.tap(200, kBarY);
     CHECK(e.mode() == Mode::Localization);
     CHECK(e.ui.menu.page == MenuPage::Localization);
     CHECK_EQ(tileRows(Bar::Localization), tileRows(Bar::Menu));

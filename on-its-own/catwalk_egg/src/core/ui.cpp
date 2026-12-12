@@ -99,7 +99,7 @@ Key keyAt(Bar bar, int x, int y) {
       static const Key keys[] = {Key::Menu, Key::Care, Key::Info};
       return keys[x * 3 / kScreenW];
     }
-    case Bar::Menu:
+    case Bar::Menu: return x < kScreenW / 3 ? Key::Back : x >= kScreenW * 2 / 3 ? Key::Localization : Key::None;
     case Bar::InfoEgg: return x < kScreenW / 3 ? Key::Back : Key::Localization;
     case Bar::Localization: return x < kScreenW / 3 ? Key::Back : Key::None;
     case Bar::Stats: return x < kScreenW / 2 ? Key::Back : Key::Page;

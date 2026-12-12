@@ -470,14 +470,20 @@ void bar(Canvas& c, const Theme& th, const ScreenState& s, const BarKey* keys, i
 void localizationBar(Canvas& c, const Theme& th, const ScreenState& s, bool fromMenu, uint32_t t, Next& next) {
   const BarKey keys[] = {{Key::Back, kBackIcon, "BACK", th.text}};
   bar(c, th, s, keys, 1, t, next, W / 3);
+  const int x = fromMenu ? W * 2 / 3 : W / 3;
   if (s.pressed == Key::Localization && before(t, s.pressedUntilMs)) {
-    c.rect(W / 3, BAR_Y + 2, W * 2 / 3, H - BAR_Y - 2, th.face);
+    c.rect(x, BAR_Y + 2, W - x, H - BAR_Y - 2, th.face);
     next.at(t, s.pressedUntilMs);
   }
   c.rect(W / 3, BAR_Y + 14, 1, 50, th.faint);
-  const int y = fromMenu ? BAR_Y + (H - BAR_Y) / 2 - kPlayIcon.h : BAR_Y + 12;
-  c.icon(kPlayIcon, W * 2 / 3 - kPlayIcon.w, y, th.accent);
-  if (!fromMenu) c.text(kSmall, 2, W * 2 / 3, 249, "LOCALIZATION", th.text, Align::Center);
+  if (fromMenu) {
+    // Mirror BACK's icon and third-width key on the far right, leaving the middle empty.
+    c.rect(x, BAR_Y + 14, 1, 50, th.faint);
+    c.icon(kPlayIcon, x + W / 6 - kPlayIcon.w, BAR_Y + 18, th.text);
+  } else {
+    c.icon(kPlayIcon, W * 2 / 3 - kPlayIcon.w, BAR_Y + 12, th.accent);
+    c.text(kSmall, 2, W * 2 / 3, 249, "LOCALIZATION", th.text, Align::Center);
+  }
 }
 
 void groundLine(Canvas& c, const char* str, uint16_t color, bool arrow) {
