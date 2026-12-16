@@ -43,8 +43,10 @@ Older board revisions use other pins for the power latch, the buzzer and the clo
   MENU has STATS, TREASURES, REMINDERS, DAILY GOAL, TIME, HEIGHT, UNITS and SOUND. CARE has FEED
   (shake the egg to fill the bowl), CLEAN LITTER, FETCH and PLAY. INFO shows the battery, age
   and the firmware, and RESET EGG starts over with a new egg (your steps stay).
-- **Buttons:** BOOT opens MENU. PWR lights the screen; hold it 5 seconds to switch the egg off, and
-  press it to switch on.
+- **Buttons:** BOOT opens MENU (labelled MENU beside the button). On the home screen, a short PWR
+  press sleeps the display immediately (SLEEP), or wakes it if dark. Elsewhere, PWR retains
+  its original behavior (Back where available). Steps keep counting while the display sleeps.
+  Hold PWR 5 seconds to switch the egg off, and press it again to switch on.
 - The screen goes dark after 30 seconds and the egg keeps counting. A hatched egg never switches
   itself off unless the battery is flat; an egg that hasn't hatched yet switches off after two
   minutes dark.

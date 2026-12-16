@@ -2,6 +2,10 @@
 // Power latch, buttons, backlight, buzzer, battery and light sleep on the ESP32-S3-Touch-LCD-1.69.
 #pragma once
 
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
+#include <freertos/task.h>
+
 #include "../core/hal.h"
 
 class ScreenUi;
@@ -33,6 +37,9 @@ class EspBoard : public luna::Board {
   int batteryMv() override;
   void powerOff() override;
   void randomBytes(uint8_t* out, size_t n) override;
+  // A task of its own reads the buttons every 10 ms while a sync blocks loop() (hal.h).
+  void startWakeWatch() override;
+  bool stopWakeWatch() override;
 
   // After powerOff() on USB power the chip keeps running: wait for a fresh PWR press (not the one
   // that switched it off) and start over.
@@ -63,6 +70,11 @@ class EspBoard : public luna::Board {
   volatile bool chiming_ = false;  // the chime task holds the buzzer pin
   bool toneUsed_ = false;      // the tone task holds the buzzer pin: play() takes it back first
   uint32_t beepUntilMs_ = 0;   // when the last beep ends
+  static void watchTask(void* board);
+  TaskHandle_t watchTask_ = nullptr;
+  SemaphoreHandle_t watchLock_ = nullptr;  // a press lights the screen, or the watch stops: not both
+  volatile bool watching_ = false;
+  bool watchWoke_ = false;
   bool hostSeen_ = false;
   uint32_t misses_ = 0;  // checks in a row that missed the host
   uint32_t firstMissMs_ = 0;

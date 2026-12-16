@@ -516,7 +516,7 @@ void buttonHints(Canvas& c, const Theme& th, const ScreenStyle& st, const Screen
                  const char* bootDoes, uint16_t sceneBorder) {
   buttonTag(c, th, kBootRow, st.buttonActions ? bootDoes : "BOOT", sceneBorder);
   bool prompting = s.offHolding && t - s.offHoldSinceMs >= kLongPressMs;
-  if (!prompting) buttonTag(c, th, kPwrTagRow, st.buttonActions ? "OFF" : "PWR", th.faint);
+  if (!prompting) buttonTag(c, th, kPwrTagRow, st.buttonActions ? "SLEEP" : "PWR", th.faint);
 }
 
 // PWR held towards switching off: from a second, the prompt over the touch bar and a bar along its

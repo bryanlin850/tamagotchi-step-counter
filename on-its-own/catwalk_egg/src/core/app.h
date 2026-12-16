@@ -31,8 +31,8 @@
 // hatched yet counts nothing and switches itself off after 2 minutes dark.
 //
 // Buttons: any press on a dark screen only lights it. In IDLE a BOOT press opens MENU. The touch bar
-// along the bottom of the screen only works while it is lit. The screen goes dark 30 seconds after
-// the last press or tap, and back home with it (hatching's pages stay where they were).
+// along the bottom of the screen only works while it is lit. PWR on the home screen darkens it;
+// 30 seconds of inactivity also darkens the screen and returns home (setup pages stay where they were).
 //
 // Care (care.h): the reminder groups (food, the litter box) and the daily goal are changed on the egg:
 // a group's page switches it on or off, moves a time by 30 minutes a tap, adds a time an hour after
@@ -187,6 +187,7 @@ class App {
   void setMode(Mode m, uint32_t nowMs);
   void wake(uint32_t nowMs);
   void darken();
+  void sleepDisplay();
   void render(uint32_t nowMs);
   IdleView idleView();
   Event holdPwr(Event p, uint32_t nowMs);

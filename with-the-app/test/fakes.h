@@ -511,6 +511,21 @@ class Board : public luna::Board {
   void randomBytes(uint8_t* out, size_t n) override {
     for (size_t i = 0; i < n; i++) out[i] = random++;
   }
+  // A press while a sync blocks the loop: pressInWatch makes the next watch end with one, which
+  // lit the screen as the real board's watch does.
+  void startWakeWatch() override {
+    watching = true;
+    watches++;
+  }
+  bool stopWakeWatch() override {
+    const bool woke = watching && pressInWatch;
+    watching = pressInWatch = false;
+    if (woke) backlight = true;
+    return woke;
+  }
+  bool watching = false;
+  bool pressInWatch = false;
+  int watches = 0;
   uint8_t random = 0;
   bool backlight = false;
   int battery = 72;

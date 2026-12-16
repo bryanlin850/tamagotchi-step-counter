@@ -220,6 +220,109 @@ TEST(reaching_the_goal_chirps_shows_fed_and_syncs_once_dark) {
   CHECK_EQ(r.board.beeps.size(), beeps);
 }
 
+// The goal's chirp is when he looks, and the goal's sync starts then too: a press during it lights
+// the screen at once (the board watches the buttons while the sync blocks the loop), and does
+// nothing more. FED! follows when the sync is over.
+TEST(a_press_during_the_goal_sync_lights_the_screen_and_does_nothing_more) {
+  CatRig r;
+  r.boot();
+  r.dark();
+  r.board.pressInWatch = true;
+  r.steps.count = 10000;
+  r.idle(1000);  // the goal, and its sync
+  CHECK_EQ(r.net.connects, 1);
+  CHECK_EQ(r.board.watches, 1);
+  CHECK(!r.board.watching);
+  CHECK(r.board.backlight);
+  CHECK(r.app.screenOn());
+  CHECK(r.app.mode() == Mode::Idle);
+  CHECK(r.app.lastSync().outcome == SyncOutcome::Ok);
+  CHECK(r.ui.idle.fed);
+  CHECK(std::find(r.board.beeps.begin(), r.board.beeps.end(), Beep::Ok) == r.board.beeps.end());  // still quiet
+  // The press is still down as the sync ends: letting go of it opens nothing.
+  r.run(300, true);
+  r.run(100);
+  CHECK(r.app.mode() == Mode::Idle);
+  // The next press works as usual.
+  r.pressBoot();
+  CHECK(r.app.mode() == Mode::Menu);
+}
+
+// A long sync (a slow join): FED! still gets its whole time after it, and the sync's mark shows on
+// the home screen the press woke.
+TEST(after_a_long_goal_sync_fed_lasts_its_time_and_the_sync_mark_shows) {
+  CatRig r;
+  r.net.connectMs = 12000;
+  r.boot();
+  r.dark();
+  r.board.pressInWatch = true;
+  r.steps.count = 10000;
+  r.idle(1000);
+  CHECK_EQ(r.net.connects, 1);
+  CHECK(r.app.screenOn());
+  CHECK(r.ui.idle.fed);
+  CHECK(r.ui.last == "sync-result");
+  CHECK(r.ui.syncResult.outcome == SyncOutcome::Ok);
+  r.run(kFedShowMs - 1000);
+  CHECK(r.app.mode() == Mode::Idle);  // FED! still up: the finds wait for it
+  r.run(2000);
+  CHECK(r.app.mode() == Mode::Find);  // then the goal's finds
+}
+
+TEST(a_pwr_press_held_past_a_failed_sync_neither_syncs_again_nor_switches_off) {
+  CatRig r;
+  r.net.wifiUp = false;  // a full network: every try runs to its end
+  r.boot();
+  r.dark();
+  r.board.pressInWatch = true;
+  r.steps.count = 10000;
+  r.idle(1000);  // the goal, and its sync
+  CHECK_EQ(r.net.connects, 1);
+  CHECK(r.app.lastSync().outcome == SyncOutcome::NoWifi);
+  CHECK(r.app.screenOn());
+  r.run(6000, false, true);  // still down as the sync ends, and held on
+  CHECK_EQ(r.net.connects, 1);
+  CHECK(r.app.mode() == Mode::Idle);
+  CHECK(!r.board.poweredOff);
+  r.run(100);
+  CHECK(r.app.mode() == Mode::Idle);  // let go: FED! is still up, 7 s from the end of the sync
+  r.run(2000);
+  CHECK(r.app.mode() == Mode::Find);  // then the goal's finds, as on any wake
+}
+
+TEST(a_press_during_a_failed_sync_lights_the_screen_for_the_full_timeout_after_it) {
+  CatRig r;
+  r.storage.lastCheckIn = r.t.epoch - 3 * 3600;  // one as soon as the screen goes dark
+  r.net.wifiUp = false;
+  r.board.pressInWatch = true;
+  r.boot();
+  r.dark();
+  CHECK_EQ(r.net.connects, 1);
+  CHECK(r.app.screenOn());
+  r.run(App::kScreenTimeoutMs - 1000);
+  CHECK(r.app.screenOn());
+  r.run(2000);
+  CHECK(!r.app.screenOn());
+  CHECK_EQ(r.net.connects, 1);  // and the next try waits its two hours
+}
+
+TEST(a_sync_with_no_press_stays_dark_and_a_lit_one_needs_no_watch) {
+  CatRig r;
+  r.boot();
+  r.dark();
+  r.steps.count = 10000;
+  r.idle(1000);
+  CHECK_EQ(r.net.connects, 1);
+  CHECK_EQ(r.board.watches, 1);
+  CHECK(!r.board.watching);
+  CHECK(!r.board.backlight);
+  CHECK(!r.app.screenOn());
+  r.pressPwr(1200);  // PWR's sync, on a lit screen
+  r.run(50);
+  CHECK_EQ(r.net.connects, 2);
+  CHECK_EQ(r.board.watches, 1);
+}
+
 TEST(a_goal_met_in_the_dark_shows_fed_when_the_screen_lights) {
   CatRig r;
   r.boot();

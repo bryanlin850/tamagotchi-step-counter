@@ -210,7 +210,7 @@ struct CareView {
 struct ScreenStyle {
   bool miles = false;
   Pet pet = Pet::Cat;
-  // The home screen's tags by the two side buttons say what each does (MENU, OFF) instead of
+  // The home screen's tags by the two side buttons say what each does (MENU, SLEEP) instead of
   // naming them, BOOT and PWR.
   bool buttonActions = false;
   Language language = Language::English;

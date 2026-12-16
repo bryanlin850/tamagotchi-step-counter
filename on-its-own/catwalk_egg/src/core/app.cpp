@@ -128,8 +128,16 @@ void App::update(uint32_t nowMs, const Inputs& in) {
     pwrHere_ = false;
   }
 
+  // A short PWR press on the lit home screen uses the same sleep path as the inactivity timeout.
+  // A press that woke the display was consumed above; the long hold still switches off.
+  const bool sleepRequested = p == Event::Short && mode_ == Mode::Idle;
   switch (mode_) {
     case Mode::Idle:
+      if (sleepRequested) {
+        sleepDisplay();
+        endShakes();  // stop hatching shakes when its home screen goes dark
+        break;
+      }
       if (unhatched()) {
         updateEgg(nowMs, b, p, key);
         break;
@@ -201,10 +209,7 @@ void App::update(uint32_t nowMs, const Inputs& in) {
   const bool held = boot_.held() || pwr_.held();
   const bool ringLit = mode_ == Mode::Ring && static_cast<int32_t>(ringLitUntilMs_ - nowMs) > 0;
   if (screenOn_ && !held && quietMs >= kScreenTimeoutMs && !ringLit && mode_ != Mode::Hatching) {
-    darken();
-    if (homeLike(mode_)) mode_ = Mode::Idle;
-    infoResetAsk_ = false;
-    if (gameOn_) settleGame();  // a game that went dark is left, as with BACK
+    sleepDisplay();
   }
   const bool idle = homeLike(mode_);
   // A button that is down but not yet debounced is about to wake the screen: don't power off under it.
@@ -218,7 +223,7 @@ void App::update(uint32_t nowMs, const Inputs& in) {
     return;
   }
   if (mode_ == Mode::Ring && ringPlays_ < kRingPlays && nowMs - ringPlayedMs_ >= kRingRepeatMs) playRing(nowMs);
-  if (mode_ == Mode::Idle && !pressing && !repainting_ && startRing(nowMs)) return;
+  if (mode_ == Mode::Idle && !pressing && !sleepRequested && !repainting_ && startRing(nowMs)) return;
   updateCat(nowMs, idle, pressing);  // never switches itself off when idle
 }
 
@@ -304,7 +309,7 @@ Key App::tapped(const Touch& t, uint32_t nowMs) {
 }
 
 // PWR on any screen but hatching's last: held, the touch bar says to keep holding, and at 5 s the egg
-// switches off. Letting go sooner does nothing. Returns the event for the rest of update().
+// switches off. Short presses are passed through; releasing after the hold prompt cancels shutdown.
 App::Event App::holdPwr(Event p, uint32_t nowMs) {
   if (p == Event::Down) pwrHere_ = true;
   uint32_t held = pwrHere_ ? pwr_.downMs(nowMs) : 0;  // 0 for the press that switched the egg on, too
@@ -413,6 +418,14 @@ void App::darken() {
   screenOn_ = false;
   revealsLit_ = 0;
   d_.board.setBacklight(false);
+}
+
+// Manual and timed sleep must leave the egg in the same state, without cutting its power.
+void App::sleepDisplay() {
+  darken();
+  if (homeLike(mode_)) mode_ = Mode::Idle;
+  infoResetAsk_ = false;
+  if (gameOn_) settleGame();  // preserve any hearts already earned
 }
 
 void App::render(uint32_t nowMs) {
@@ -552,6 +565,7 @@ void App::applyStyle() {
   ScreenStyle st;
   st.miles = config_.miles;
   st.pet = config_.pet;
+  st.buttonActions = true;
   st.language = config_.language;
   st.clock24 = config_.clock24;
   d_.ui.setStyle(st);
