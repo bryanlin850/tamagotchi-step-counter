@@ -176,6 +176,7 @@ enum class MenuPage : uint8_t { Menu, Reminders, Reminder, Goal, Localization };
 struct MenuView {
   MenuPage page = MenuPage::Menu;
   bool hatching = false;
+  bool fromInfo = false;  // the second page opened from an unhatched egg's INFO: its key is BACK, not PREV
   bool sound = true;      // SOUND: on, or every beep and ring muted
   uint32_t stepGoal = 0;  // DAILY GOAL
   // REMINDERS: each group's switch and how many times it has (walk, food, litter).

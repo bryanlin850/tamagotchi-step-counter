@@ -607,7 +607,8 @@ void drawLocalization(Canvas& c, const ScreenState& s, const ScreenStyle& st, co
     c.text(kSmall, c.measureText(kSmall, 2, label) <= w - 12 ? 2 : 1,
            x + w / 2, y + h - 10, label, th.text, Align::Center);
   }
-  const BarKey keys[] = {{Key::Back, kBackIcon, "BACK", th.text}};
+  // From MENU this is its second page, so the key says PREV; from an unhatched egg's INFO, BACK.
+  const BarKey keys[] = {{Key::Back, kBackIcon, s.menu.fromInfo ? "BACK" : "PREV", th.text}};
   bar(c, th, s, keys, 1, t, next, W / 3);
   c.rect(W / 3, BAR_Y + 14, 1, 50, th.faint);
 }

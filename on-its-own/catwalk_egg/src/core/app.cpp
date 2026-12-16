@@ -821,6 +821,7 @@ MenuView App::menuView() const {
     default: break;
   }
   v.hatching = menuHatching_;
+  v.fromInfo = unhatched();
   v.sound = config_.sound;
   v.stepGoal = config_.stepGoal;
   for (int g = 0; g < kRemindGroups; g++) {

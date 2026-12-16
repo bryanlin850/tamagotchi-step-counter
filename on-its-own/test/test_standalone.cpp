@@ -482,6 +482,7 @@ TEST(localization_settings_are_saved_and_restored) {
     e.tap(200, kBarY);
     CHECK(e.mode() == Mode::Localization);
     CHECK(e.ui.menu.page == MenuPage::Localization);
+    CHECK(!e.ui.menu.fromInfo);  // MENU's second page: its key back says PREV
     CHECK_EQ(tileRows(Bar::Localization), tileRows(Bar::Menu));
     CHECK(keyAt(Bar::Localization, 60, 25) == Key::Language);
     CHECK(keyAt(Bar::Localization, 180, 25) == Key::ClockFormat);
@@ -540,6 +541,7 @@ TEST(localization_can_be_chosen_before_hatching) {
   CHECK(e.mode() == Mode::Info);
   e.tap(160, kBarY);
   CHECK(e.mode() == Mode::Localization);
+  CHECK(e.ui.menu.fromInfo);  // its key back to INFO says BACK
   e.tap(60, 25);
   e.tap(180, 25);
   CHECK(e.app.config().language == Language::Slovak);
@@ -661,6 +663,7 @@ TEST(slovak_utf8_letters_have_one_glyph_and_keep_their_advance) {
   CHECK_EQ(std::string(c.tr("BACK")), "SPÄŤ");
   CHECK_EQ(c.measureText(LunaSmall8, 2, "BACK"), Canvas::measure(LunaSmall8, 2, "SPÄŤ"));
   CHECK_EQ(std::string(c.tr("SLEEP")), "SPÁNOK");  // the home screen's PWR tag; not SPAŤ, which reads as SPÄŤ (BACK)
+  CHECK_EQ(std::string(c.tr("PREV")), "SPÄŤ");  // the second menu page's key back
   CHECK_EQ(std::string(c.tr("unknown")), "unknown");
 }
 

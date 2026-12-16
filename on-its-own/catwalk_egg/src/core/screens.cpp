@@ -466,7 +466,7 @@ void bar(Canvas& c, const Theme& th, const ScreenState& s, const BarKey* keys, i
   }
 }
 
-// BACK in its usual third; MENU uses an arrow alone to page forward. INFO names its link.
+// BACK in its usual third; MENU pages forward with NEXT in the last third. INFO names its link, LANGUAGE.
 void localizationBar(Canvas& c, const Theme& th, const ScreenState& s, bool fromMenu, uint32_t t, Next& next) {
   const BarKey keys[] = {{Key::Back, kBackIcon, "BACK", th.text}};
   bar(c, th, s, keys, 1, t, next, W / 3);
@@ -480,9 +480,11 @@ void localizationBar(Canvas& c, const Theme& th, const ScreenState& s, bool from
     // Mirror BACK's icon and third-width key on the far right, leaving the middle empty.
     c.rect(x, BAR_Y + 14, 1, 50, th.faint);
     c.icon(kPlayIcon, x + W / 6 - kPlayIcon.w, BAR_Y + 18, th.text);
+    c.text(kSmall, 2, x + W / 6, 262, "NEXT", th.text, Align::Center);
   } else {
-    c.icon(kPlayIcon, W * 2 / 3 - kPlayIcon.w, BAR_Y + 12, th.accent);
-    c.text(kSmall, 2, W * 2 / 3, 249, "LOCALIZATION", th.text, Align::Center);
+    // The icon and the word on BACK's rows, in the middle of the rest of the bar.
+    c.icon(kPlayIcon, W * 2 / 3 - kPlayIcon.w, BAR_Y + 18, th.accent);
+    c.text(kSmall, 2, W * 2 / 3, 262, "LANGUAGE", th.text, Align::Center);
   }
 }
 
