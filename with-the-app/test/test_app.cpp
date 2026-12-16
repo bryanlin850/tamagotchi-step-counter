@@ -871,7 +871,10 @@ TEST(idle_checks_in_with_the_screen_dark_before_powering_off) {
   CHECK(r.net.bodies[0].find("on_screen") == std::string::npos);  // nobody is looking: no notification
   CHECK(!r.board.backlight);
   CHECK(r.board.beeps.empty());
-  CHECK(std::find(r.ui.log.begin(), r.ui.log.end(), "syncing") == r.ui.log.end());
+  // The screen has the sync's mark ready, for a press during it, but stays dark.
+  CHECK(std::find(r.ui.log.begin(), r.ui.log.end(), "syncing") != r.ui.log.end());
+  CHECK_EQ(r.board.watches, 1);
+  CHECK(!r.board.watching);
   CHECK(r.app.lastCheckIn() != 0u);
   CHECK_EQ(r.storage.lastCheckIn, r.app.lastCheckIn());
   CHECK(r.board.poweredOff);
@@ -1032,6 +1035,19 @@ TEST(a_button_held_through_the_check_in_wakes_the_screen_instead_of_powering_off
   CHECK_EQ(r.net.connects, 2);
   CHECK(r.app.lastSync().outcome == SyncOutcome::Ok);
   CHECK(r.board.poweredOff);
+}
+
+TEST(a_press_during_the_check_in_before_power_off_wakes_the_screen) {
+  Rig r;
+  r.net.wifiUp = false;  // the long kind: every try runs to its end
+  r.board.pressInWatch = true;
+  r.boot();
+  while (r.net.connects == 0) r.run(10);
+  CHECK(r.board.backlight);  // lit by the press, while the check-in ran
+  CHECK(r.app.screenOn());
+  CHECK(r.app.mode() == Mode::Idle);
+  r.run(App::kIdlePowerOffMs / 2);
+  CHECK(!r.board.poweredOff);  // a fresh idle spell, from the end of the check-in
 }
 
 TEST(the_last_check_in_survives_a_power_cycle) {

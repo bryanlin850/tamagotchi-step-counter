@@ -181,6 +181,12 @@ class Board {
   virtual void powerOff() = 0;   // drops the SYS_EN latch; on USB power the board keeps running
   // From the chip's random number generator, which is truly random while Wi-Fi or Bluetooth is on.
   virtual void randomBytes(uint8_t* out, size_t n) = 0;
+  // A sync on a dark screen blocks the app's loop for up to 20 s (sync.h), so it can't see the
+  // buttons meanwhile. From startWakeWatch() to stopWakeWatch() the board watches them itself: a
+  // BOOT or PWR press lights the screen at once, showing what the app last put on it, and does
+  // nothing else. The sync carries on. stopWakeWatch() says whether a press lit it.
+  virtual void startWakeWatch() {}
+  virtual bool stopWakeWatch() { return false; }
 };
 
 // The flash the egg boots from (src/hw/firmware_slot): two app slots, the one running and the

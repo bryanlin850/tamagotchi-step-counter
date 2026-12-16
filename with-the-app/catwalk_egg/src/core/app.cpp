@@ -351,8 +351,7 @@ void App::update(uint32_t nowMs, const Inputs& in) {
   if (idle && !pressing && quietMs >= kIdlePowerOffMs) {
     if (!quietTried_ && checkInDue() && batteryAllowsCheckIn()) {
       // Blocks for up to the 20 s budget. Power off on the next pass, unless a button is down by
-      // then: that wakes the screen instead. A tap that comes and goes inside the check-in is
-      // missed; one more PWR press switches the egg back on.
+      // then, or a press during it lit the screen (Board::startWakeWatch): either wakes it instead.
       quietTried_ = true;
       checkInQuietly();
       return;
@@ -686,9 +685,28 @@ void App::checkIn(bool onScreen, bool install) {
 // The check-in before power-off: the screen stays dark and the buzzer quiet, since nobody is
 // looking; the result only goes to the log (and to INFO, should a press wake the screen).
 void App::checkInQuietly() {
+  // What a press during it lights up (Board::startWakeWatch): home, with the sync's mark.
+  const bool watch = !screenOn_;
+  if (watch) {
+    d_.ui.showIdle(idleView());
+    d_.ui.showSyncing();
+    d_.board.startWakeWatch();
+  }
   checkIn(false);
+  const bool woke = watch && d_.board.stopWakeWatch();
   lastSyncMs_ = d_.net.ms();
-  d_.ui.showSyncResult(lastSync_);
+  if (woke) wokeInSync(lastSyncMs_);
+  d_.ui.showSyncResult(lastSync_);  // after the wake's home screen, which would clear it
+}
+
+// A press while a quiet sync ran lit the screen: it was the press that woke the egg, and does
+// nothing more, even if it is still down. The screen's timeout counts from the end of the sync.
+void App::wokeInSync(uint32_t nowMs) {
+  boot_.ignoreCurrentPress();
+  pwr_.ignoreCurrentPress();
+  nowMs_ = nowMs;  // the update began before the sync: FED! and the like time from now
+  lastInputMs_ = nowMs;
+  wake(nowMs);
 }
 
 bool App::checkInDue() {

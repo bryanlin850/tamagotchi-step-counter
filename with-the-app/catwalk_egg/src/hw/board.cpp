@@ -173,6 +173,58 @@ void EspBoard::chimeTask(void* board) {
   vTaskDelete(nullptr);
 }
 
+// The watch's task sleeps until a watch starts, then reads both buttons every 10 ms. Two low reads in
+// a row are a press: it lights the screen, which wakes the panel and draws the app's last picture
+// while the sync goes on (screen_ui.h), and the watch ends. Core 0, beside the screen's task: the
+// sync's TLS work keeps core 1 busy.
+void EspBoard::startWakeWatch() {
+  if (!screen_) return;  // no screen to light
+  if (!watchLock_) watchLock_ = xSemaphoreCreateMutex();
+  if (!watchLock_) return;
+  if (!watchTask_ && xTaskCreatePinnedToCore(watchTask, "wake", 2048, this, 2, &watchTask_, 0) != pdPASS) {
+    watchTask_ = nullptr;
+    return;
+  }
+  xSemaphoreTake(watchLock_, portMAX_DELAY);
+  watchWoke_ = false;
+  watching_ = true;
+  xSemaphoreGive(watchLock_);
+  xTaskNotifyGive(watchTask_);
+}
+
+bool EspBoard::stopWakeWatch() {
+  if (!watchLock_) return false;
+  xSemaphoreTake(watchLock_, portMAX_DELAY);
+  watching_ = false;
+  const bool woke = watchWoke_;
+  watchWoke_ = false;
+  xSemaphoreGive(watchLock_);
+  return woke;
+}
+
+void EspBoard::watchTask(void* board) {
+  auto* b = static_cast<EspBoard*>(board);
+  for (;;) {
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    int downs = 0;
+    while (b->watching_) {
+      const bool down = digitalRead(PIN_BOOT) == LOW || digitalRead(PIN_SYS_OUT) == LOW;
+      downs = down ? downs + 1 : 0;
+      if (downs >= 2) {
+        xSemaphoreTake(b->watchLock_, portMAX_DELAY);
+        if (b->watching_) {
+          b->watching_ = false;
+          b->watchWoke_ = true;
+          b->screen_->setLit(true);
+        }
+        xSemaphoreGive(b->watchLock_);
+        break;
+      }
+      vTaskDelay(pdMS_TO_TICKS(10));
+    }
+  }
+}
+
 // The longest chime is about 0.6 s: never wait more than a second for one.
 void EspBoard::waitChime() {
   for (int i = 0; chiming_ && i < 200; i++) delay(5);

@@ -326,6 +326,7 @@ class App {
   // install: the sync before an update's download, which asks for its link and keeps Wi-Fi on.
   void checkIn(bool onScreen, bool install = false);
   void checkInQuietly();
+  void wokeInSync(uint32_t nowMs);
   bool batteryAllowsCheckIn();
   void beep(Beep b);       // the buzzer, noting the load for watchCharge
   bool loadedMode() const;  // a game, a find, FEED, LITTER, the toys or treasures, a reminder ringing
