@@ -660,6 +660,7 @@ TEST(slovak_utf8_letters_have_one_glyph_and_keep_their_advance) {
   c.setLanguage(Language::Slovak);
   CHECK_EQ(std::string(c.tr("BACK")), "SPÄŤ");
   CHECK_EQ(c.measureText(LunaSmall8, 2, "BACK"), Canvas::measure(LunaSmall8, 2, "SPÄŤ"));
+  CHECK_EQ(std::string(c.tr("SLEEP")), "SPÁNOK");  // the home screen's PWR tag; not SPAŤ, which reads as SPÄŤ (BACK)
   CHECK_EQ(std::string(c.tr("unknown")), "unknown");
 }
 
