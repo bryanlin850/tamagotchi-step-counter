@@ -441,6 +441,232 @@ TEST(menu_has_time_and_height_and_no_radio) {
   CHECK(e.ui.setup.from == SetupFrom::Menu);
 }
 
+TEST(menu_next_arrow_mirrors_back_and_has_a_matching_divider) {
+  ScreenState state;
+  state.screen = Screen::Menu;
+  state.menu.page = MenuPage::Menu;
+  ScreenStyle style;
+  style.pet = Pet::Cat;
+  for (Language language : {Language::English, Language::Slovak}) {
+    style.language = language;
+    std::vector<uint16_t> px(kScreenW * kScreenH);
+    Canvas c(px.data());
+    drawScreen(c, state, style, 400);
+    auto at = [&](int x, int y) { return px[y * kScreenW + x]; };
+    // The two 12 x 22 arrow icons are literal horizontal reflections, including color.
+    for (int y = kBarTop + 18; y < kBarTop + 40; ++y)
+      for (int x = 34; x < 46; ++x)
+        CHECK_EQ(at(x, y), at(kScreenW - 1 - x, y));
+    CHECK(at(34, kBarTop + 28) != at(120, kBarTop + 28)); // an actual arrow, not blank
+    for (int y = kBarTop + 14; y < kBarTop + 64; ++y) {
+      CHECK_EQ(at(kScreenW / 3, y), at(kScreenW * 2 / 3, y));
+      CHECK(at(kScreenW / 3, y) != at(kScreenW / 2, y));
+    }
+  }
+}
+
+TEST(localization_settings_are_saved_and_restored) {
+  fake::Storage s;
+  {
+    Egg e(s);
+    hatch(e);
+    e.tap(40, kBarY);
+    CHECK(e.mode() == Mode::Menu);
+    CHECK(e.app.config().language == Language::English);
+    CHECK(!e.app.config().clock24);
+    CHECK(keyAt(Bar::Menu, 40, kBarY) == Key::Back);
+    CHECK(keyAt(Bar::Menu, 120, kBarY) == Key::None);
+    CHECK(keyAt(Bar::Menu, 200, kBarY) == Key::Localization);
+    e.tap(120, kBarY);
+    CHECK(e.mode() == Mode::Menu);
+    e.tap(200, kBarY);
+    CHECK(e.mode() == Mode::Localization);
+    CHECK(e.ui.menu.page == MenuPage::Localization);
+    CHECK(!e.ui.menu.fromInfo);  // MENU's second page: its key back says PREV
+    CHECK_EQ(tileRows(Bar::Localization), tileRows(Bar::Menu));
+    CHECK(keyAt(Bar::Localization, 60, 25) == Key::Language);
+    CHECK(keyAt(Bar::Localization, 180, 25) == Key::ClockFormat);
+    CHECK(keyAt(Bar::Localization, 60, 75) == Key::None);
+    CHECK(keyAt(Bar::Localization, 180, kBarY) == Key::None);
+    e.ui.shot("en-localization");
+    e.tap(60, 75);  // empty tile slot
+    CHECK(e.app.config().language == Language::English);
+    e.tap(180, kBarY);  // empty footer
+    CHECK(e.mode() == Mode::Localization);
+    e.tap(60, 25);  // Slovak
+    CHECK(e.app.config().language == Language::Slovak);
+    CHECK(s.config.language == Language::Slovak);
+    CHECK(e.ui.shotStyle.language == Language::Slovak);
+    CHECK(!e.app.config().clock24);  // independent
+    e.tap(180, 25);  // 24-hour
+    CHECK(e.app.config().clock24);
+    CHECK(s.config.clock24);
+    CHECK(e.ui.shotStyle.clock24);
+    e.ui.shot("sk-localization");
+    e.tap(40, kBarY);
+    CHECK(e.mode() == Mode::Menu);
+    e.ui.shot("sk-menu");
+    e.tap(40, kBarY);
+    CHECK(e.mode() == Mode::Idle);
+    e.ui.shot("sk-home-24h");
+    e.tap(120, kBarY);
+    e.ui.shot("sk-care");
+    e.tap(40, kBarY);
+    e.tap(200, kBarY);
+    e.ui.shot("sk-info");
+    e.paint();
+  }
+  Egg e(s);
+  e.tick();
+  CHECK(e.app.config().language == Language::Slovak);
+  CHECK(e.ui.shotStyle.language == Language::Slovak);
+  CHECK(e.app.config().clock24 && e.ui.shotStyle.clock24);
+  e.tap(40, kBarY);
+  e.tap(160, kBarY);
+  CHECK(e.mode() == Mode::Localization);
+  e.tap(60, 25);
+  CHECK(e.app.config().language == Language::English);
+  CHECK(s.config.language == Language::English);
+  CHECK(e.app.config().clock24);
+  e.tap(180, 25);
+  CHECK(!e.app.config().clock24 && !s.config.clock24);
+}
+
+TEST(localization_can_be_chosen_before_hatching) {
+  fake::Storage s;
+  Egg e(s);
+  CHECK(e.app.config().language == Language::English);
+  CHECK(keyAt(Bar::InfoEgg, 160, kBarY) == Key::Localization);
+  e.tap(40, kBarY);
+  CHECK(e.mode() == Mode::Info);
+  e.tap(160, kBarY);
+  CHECK(e.mode() == Mode::Localization);
+  CHECK(e.ui.menu.fromInfo);  // its key back to INFO says BACK
+  e.tap(60, 25);
+  e.tap(180, 25);
+  CHECK(e.app.config().language == Language::Slovak);
+  CHECK(s.config.language == Language::Slovak);
+  CHECK(e.ui.shotStyle.language == Language::Slovak);
+  CHECK(e.app.config().clock24 && s.config.clock24);
+  e.ui.shot("sk-egg-localization");
+  e.tap(40, kBarY);
+  CHECK(e.mode() == Mode::Info);
+  e.tap(40, kBarY);
+  CHECK(e.mode() == Mode::Idle);
+}
+
+TEST(clock_format_handles_midnight_noon_and_evening) {
+  CHECK_EQ(std::string(formatClockTime(0, true).hm), "00:00");
+  CHECK_EQ(std::string(formatClockTime(0, true).period), "");
+  CHECK_EQ(std::string(formatClockTime(0, false).hm), "12:00");
+  CHECK_EQ(std::string(formatClockTime(0, false).period), "AM");
+  CHECK_EQ(std::string(formatClockTime(720, false).hm), "12:00");
+  CHECK_EQ(std::string(formatClockTime(720, false).period), "PM");
+  CHECK_EQ(std::string(formatClockTime(1230, true).hm), "20:30");
+  CHECK_EQ(std::string(formatClockTime(1230, false).hm), "8:30");
+  CHECK_EQ(std::string(formatClockTime(1230, false).period), "PM");
+}
+
+TEST(clock_24_hour_edit_has_two_columns_and_wraps_at_midnight) {
+  fake::Storage s;
+  Egg e(s);
+  hatch(e);
+  e.tap(40, kBarY);
+  e.tap(160, kBarY);
+  e.tap(180, 25);
+  e.tap(40, kBarY);
+  e.tap(60, 125); // TIME
+  CHECK(e.ui.setup.page == SetupPage::Date);
+  e.tap(kRightX, kBarY);
+  CHECK(e.ui.setup.page == SetupPage::Time);
+  e.ui.shot("time-edit-24h");
+  const unsigned hour = e.ui.setup.hour;
+  const unsigned minute = e.ui.setup.minute;
+  CHECK(keyAt(Bar::Time24, 60, 60) == Key::Up0);
+  CHECK(keyAt(Bar::Time24, 180, 60) == Key::Up1);
+  for (unsigned i = hour; i < 24; ++i) e.tap(60, 60);
+  CHECK_EQ(static_cast<unsigned>(e.ui.setup.hour), 0u);
+  e.tap(60, 170);
+  CHECK_EQ(static_cast<unsigned>(e.ui.setup.hour), 23u);
+  e.tap(180, 60);
+  CHECK_EQ(static_cast<unsigned>(e.ui.setup.minute), (minute + 1) % 60);
+  e.tap(kRightX, kBarY);
+  CHECK(e.mode() == Mode::Menu);
+  const CivilTime clock = civilFromEpoch(e.clock.nowUtc());
+  CHECK_EQ(clock.hour, 23u);
+  CHECK_EQ(clock.minute, (minute + 1) % 60);
+}
+
+TEST(slovak_date_editor_is_day_month_year_and_english_keeps_month_first) {
+  fake::Storage s;
+  Egg e(s);
+  hatch(e);
+  e.clock.setUtc(epochFromCivil(CivilTime{2028, 1, 31, 15, 30, 0}));
+  e.tap(40, kBarY);
+  e.tap(160, kBarY);
+  e.tap(60, 25);  // Slovak
+  CHECK(e.app.config().language == Language::Slovak);
+  CHECK_EQ(civilFromEpoch(e.clock.nowUtc()).day, 31u);  // locale does not move the clock
+  e.tap(40, kBarY);
+  e.tap(60, 125);  // TIME opens DATE first
+  CHECK(e.ui.setup.page == SetupPage::Date);
+  CHECK_EQ(static_cast<unsigned>(e.ui.setup.day), 31u);
+  CHECK_EQ(static_cast<unsigned>(e.ui.setup.month), 1u);
+  e.ui.shot("sk-date-dd-mm-yyyy");
+  e.tap(40, 170);  // day down (left)
+  CHECK_EQ(static_cast<unsigned>(e.ui.setup.day), 30u);
+  CHECK_EQ(static_cast<unsigned>(e.ui.setup.month), 1u);
+  e.tap(120, 60);  // month up (middle); clamp to leap-year February
+  CHECK_EQ(static_cast<unsigned>(e.ui.setup.month), 2u);
+  CHECK_EQ(static_cast<unsigned>(e.ui.setup.day), 29u);
+  e.tap(200, 60);  // year up; clamp to Feb 28
+  CHECK_EQ(static_cast<unsigned>(e.ui.setup.year), 2029u);
+  CHECK_EQ(static_cast<unsigned>(e.ui.setup.day), 28u);
+  e.tap(kRightX, kBarY);  // TIME
+  e.tap(kRightX, kBarY);  // SAVE
+  const CivilTime saved = civilFromEpoch(e.clock.nowUtc());
+  CHECK_EQ(saved.day, 28u);
+  CHECK_EQ(saved.month, 2u);
+  CHECK_EQ(saved.year, 2029);
+  e.tap(160, kBarY);
+  e.tap(60, 25);  // English
+  e.tap(40, kBarY);
+  e.tap(60, 125);
+  CHECK(e.ui.setup.page == SetupPage::Date);
+  e.ui.shot("en-date-month-first");
+  e.tap(40, 60);  // month up (left)
+  CHECK_EQ(static_cast<unsigned>(e.ui.setup.month), 3u);
+  CHECK_EQ(static_cast<unsigned>(e.ui.setup.day), 28u);
+  e.tap(120, 60);  // day up (middle)
+  CHECK_EQ(static_cast<unsigned>(e.ui.setup.day), 29u);
+}
+
+TEST(slovak_utf8_letters_have_one_glyph_and_keep_their_advance) {
+  const char* const marks[] = {"Á", "Ä", "Č", "Ď", "É", "Í", "Ĺ", "Ľ", "Ň",
+                              "Ó", "Ô", "Ŕ", "Š", "Ť", "Ú", "Ý", "Ž"};
+  const char* const bases[] = {"A", "A", "C", "D", "E", "I", "L", "L", "N",
+                              "O", "O", "R", "S", "T", "U", "Y", "Z"};
+  std::vector<uint16_t> pixels(kScreenW * kScreenH);
+  Canvas c(pixels.data());
+  for (const LunaFont* f : {&LunaBig8, &LunaSmall8}) {
+    for (size_t i = 0; i < sizeof(marks) / sizeof(marks[0]); ++i) {
+      CHECK_EQ(Canvas::measure(*f, 2, marks[i]), Canvas::measure(*f, 2, bases[i]));
+      c.fill(0);
+      c.text(*f, 2, 20, 40, bases[i], 0xffff);
+      const auto ascii = pixels;
+      c.fill(0);
+      c.text(*f, 2, 20, 40, marks[i], 0xffff);
+      CHECK(pixels != ascii);
+    }
+  }
+  c.setLanguage(Language::Slovak);
+  CHECK_EQ(std::string(c.tr("BACK")), "SPÄŤ");
+  CHECK_EQ(c.measureText(LunaSmall8, 2, "BACK"), Canvas::measure(LunaSmall8, 2, "SPÄŤ"));
+  CHECK_EQ(std::string(c.tr("SLEEP")), "SPÁNOK");  // the home screen's PWR tag; not SPAŤ, which reads as SPÄŤ (BACK)
+  CHECK_EQ(std::string(c.tr("PREV")), "SPÄŤ");  // the second menu page's key back
+  CHECK_EQ(std::string(c.tr("unknown")), "unknown");
+}
+
 TEST(care_has_feed_litter_fetch_and_play) {
   CHECK_EQ(tileRows(Bar::Care), 2);
   CHECK(tileAt(Bar::Care, 0) == Key::Feed);

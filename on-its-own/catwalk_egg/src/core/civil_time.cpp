@@ -47,6 +47,20 @@ int32_t localDay(uint32_t epoch, int32_t utcOffsetS) {
   return static_cast<int32_t>(day);
 }
 
+ClockText formatClockTime(uint16_t minutes, bool clock24) {
+  ClockText result{};
+  const unsigned h24 = minutes / 60 % 24;
+  const unsigned m = minutes % 60;
+  if (clock24) {
+    snprintf(result.hm, sizeof(result.hm), "%02u:%02u", h24, m);
+    result.period = "";
+  } else {
+    snprintf(result.hm, sizeof(result.hm), "%u:%02u", h24 % 12 ? h24 % 12 : 12, m);
+    result.period = h24 < 12 ? "AM" : "PM";
+  }
+  return result;
+}
+
 void formatIsoUtc(uint32_t epoch, char out[kIsoTimeLen]) {
   CivilTime t = civilFromEpoch(epoch);
   snprintf(out, kIsoTimeLen, "%04d-%02u-%02uT%02u:%02u:%02uZ", t.year, t.month, t.day, t.hour, t.minute,

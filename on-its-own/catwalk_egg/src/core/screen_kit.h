@@ -129,7 +129,7 @@ void drawScene(Canvas& c, const LunaSprite& scene, uint32_t t, Next& next);
 void drawPet(Canvas& c, const LunaSprite& sp, uint32_t t, Next& next);
 // The status line's battery (pink at lowPct and under) and clock.
 void battery(Canvas& c, const Theme& th, int pct, bool charging, int lowPct = 20, int minFill = 0);
-void clockLine(Canvas& c, const Theme& th, const ScreenState& s, uint32_t t, Next& next);
+void clockLine(Canvas& c, const Theme& th, const ScreenState& s, const ScreenStyle& st, uint32_t t, Next& next);
 // Text with a one-pixel outline all round, so it reads on any scene.
 int outlinedText(Canvas& c, int x, int y, const char* str, uint16_t color, uint16_t ink);
 // A line on the dog's ground, centred, with a play arrow after it when `arrow`.
@@ -168,6 +168,7 @@ void shakeHint(Canvas& c, const Theme& th, uint32_t t, Next& next, bool lined);
 
 // The screens drawn in other files.
 // care_screens.cpp: MENU and its pages (Screen::Menu), CARE and its actions (Screen::Care).
+void localizationBar(Canvas& c, const Theme& th, const ScreenState& s, bool fromMenu, uint32_t t, Next& next);
 void drawMenu(Canvas& c, const ScreenState& s, const ScreenStyle& st, uint32_t t, Next& next);
 void drawCare(Canvas& c, const ScreenState& s, const ScreenStyle& st, uint32_t t, Next& next);
 // A reminder ringing (Screen::Ring), and the bubble over the pet on the home screen while one waits.

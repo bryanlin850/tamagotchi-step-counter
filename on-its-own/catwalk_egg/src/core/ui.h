@@ -172,10 +172,11 @@ struct ToysView {
 // open from it, REMINDERS lists the reminder groups, each with a page of its own (on or off, and its
 // times), and DAILY GOAL has a page; UNITS and SOUND switch in place. Hatching shows DAILY GOAL and
 // REMINDERS too (`hatching`), with BACK and NEXT in the bar.
-enum class MenuPage : uint8_t { Menu, Reminders, Reminder, Goal };
+enum class MenuPage : uint8_t { Menu, Reminders, Reminder, Goal, Localization };
 struct MenuView {
   MenuPage page = MenuPage::Menu;
   bool hatching = false;
+  bool fromInfo = false;  // the second page opened from an unhatched egg's INFO: its key is BACK, not PREV
   bool sound = true;      // SOUND: on, or every beep and ring muted
   uint32_t stepGoal = 0;  // DAILY GOAL
   // REMINDERS: each group's switch and how many times it has (walk, food, litter).
@@ -213,6 +214,8 @@ struct ScreenStyle {
   // The home screen's tags by the two side buttons say what each does (MENU, SLEEP) instead of
   // naming them, BOOT and PWR.
   bool buttonActions = false;
+  Language language = Language::English;
+  bool clock24 = false;
 };
 
 // The touch bar along the bottom of the screen, from kBarTop down: MENU, CARE and INFO on the idle
@@ -239,6 +242,8 @@ enum class Key {
   Reset,   // INFO's RESET EGG
   Clock,   // MENU's TIME
   Height,  // MENU's HEIGHT
+  Localization,  // MENU and unhatched INFO's second settings page
+  Language, ClockFormat,  // MENU's second page: two toggles, like UNITS
 };
 enum class Bar {
   None, Home, Stats, Info, ResetAsk,
@@ -255,6 +260,8 @@ enum class Bar {
   Meet, Ask, Bow, RemindersSetup, GoalSetup,
   // HEIGHT (feet and inches, or centimetres), DATE and TIME, wherever they opened from.
   HeightFtIn, HeightCm, Date, Time,
+  InfoEgg,  // the unhatched egg can choose its language before setup
+  Localization, Time24,
 };
 constexpr int kScreenW = 240, kScreenH = 280;
 constexpr int kBarTop = 200;

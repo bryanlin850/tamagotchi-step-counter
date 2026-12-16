@@ -31,6 +31,11 @@ class Canvas {
 
   explicit Canvas(uint16_t* px) : px_(px) {}
   uint16_t* pixels() { return px_; }
+  void setLanguage(Language language) { language_ = language; }
+  Language language() const { return language_; }
+  // Exact display strings are localized once; interpolated strings use tr() for their formats.
+  const char* tr(const char* str) const { return translate(language_, str); }
+  int measureText(const LunaFont& f, int size, const char* str) const { return measure(f, size, tr(str)); }
   uint16_t at(int x, int y) const { return px_[y * W + x]; }
 
   void fill(uint16_t c);
@@ -41,11 +46,12 @@ class Canvas {
   void sprite(const LunaSprite& s, uint16_t frame, int x, int y);
   // y is the baseline. Returns the width, as measure().
   int text(const LunaFont& f, int size, int x, int y, const char* str, uint16_t c, Align align = Align::Left);
-  // The advance width, less the last glyph's trailing gap.
+  // Raw UTF-8 advance width, less the last glyph's trailing gap. Use measureText for display text.
   static int measure(const LunaFont& f, int size, const char* str);
 
  private:
   uint16_t* px_;
+  Language language_ = Language::English;
 };
 
 }  // namespace luna

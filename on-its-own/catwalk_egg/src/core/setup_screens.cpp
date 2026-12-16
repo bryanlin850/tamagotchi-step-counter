@@ -29,7 +29,7 @@ bool flashing(const ScreenState& s, Key k, uint32_t t, Next& next) {
 
 // Text centred on the scene, in the cat's ground-line colours.
 void sceneText(Canvas& c, const Theme& th, int y, const char* str) {
-  outlinedText(c, W / 2 - Canvas::measure(kSmall, 2, str) / 2, y, str, th.mint, th.text);
+  outlinedText(c, W / 2 - c.measureText(kSmall, 2, str) / 2, y, str, th.mint, th.text);
 }
 
 // The cat on his sunny ground: as far as he is drawn, or the egg he comes out of until his first
@@ -49,9 +49,9 @@ void drawMeet(Canvas& c, const ScreenState& s, const Theme& th, uint32_t t, Next
   sceneText(c, th, 30, "MEET YOUR CAT");
   char line[24];
   if (v.rerollsLeft == 1) snprintf(line, sizeof(line), "1 REROLL LEFT");
-  else if (v.rerollsLeft > 0) snprintf(line, sizeof(line), "%d REROLLS LEFT", v.rerollsLeft);
+  else if (v.rerollsLeft > 0) snprintf(line, sizeof(line), c.tr("%d REROLLS LEFT"), v.rerollsLeft);
   else snprintf(line, sizeof(line), "NO REROLLS LEFT");
-  groundText(c, th, W / 2 - Canvas::measure(kSmall, 2, line) / 2, line, th.mint);
+  groundText(c, th, W / 2 - c.measureText(kSmall, 2, line) / 2, line, th.mint);
   const bool can = v.rerollsLeft > 0;
   const BarKey keys[] = {{Key::Reroll, kDiceIcon, "REROLL", can ? th.accent : th.faint},
                          {Key::Keep, kCheckIcon, "KEEP", th.green}};
@@ -69,7 +69,7 @@ void drawAsk(Canvas& c, const ScreenState& s, const Theme& th, uint32_t t, Next&
     c.text(kSmall, 2, W / 2, 120, "BE GONE.", th.text, Align::Center);
     char left[24];
     if (v.rerollsLeft == 1) snprintf(left, sizeof(left), "LAST REROLL");
-    else snprintf(left, sizeof(left), "%d REROLLS LEFT", v.rerollsLeft);
+    else snprintf(left, sizeof(left), c.tr("%d REROLLS LEFT"), v.rerollsLeft);
     c.text(kSmall, 2, W / 2, 156, left, th.dim, Align::Center);
   } else {
     c.text(kSmall, 2, W / 2, 100, "KEEP THIS CAT?", th.text, Align::Center);
@@ -91,7 +91,7 @@ void drawBow(Canvas& c, const ScreenState& s, const Theme& th, uint32_t t, Next&
   const char* name = bowName(v.bow);
   char shown[24];
   shownText(name ? name : "", shown, sizeof(shown) - 1);
-  groundText(c, th, W / 2 - Canvas::measure(kSmall, 2, shown) / 2, shown, th.mint);
+  groundText(c, th, W / 2 - c.measureText(kSmall, 2, shown) / 2, shown, th.mint);
 
   const BarKey keys[] = {{Key::BowTie, kBlankIcon, "", th.text}, {Key::Next, kPlayIcon, "NEXT", th.accent}};
   bar(c, th, s, keys, 2, t, next, kBowAreaW);  // NEXT's half is the last third, drawn over below
@@ -146,7 +146,7 @@ void spinKeys(Canvas& c, const Theme& th, const ScreenState& s, int cols, uint32
 // A number between its keys, with a small word under it.
 void spinValue(Canvas& c, const Theme& th, int col, int cols, const char* value, const char* word) {
   const int cx = (2 * col + 1) * W / cols / 2;
-  const int size = Canvas::measure(kBig, 3, value) <= W / cols - 8 ? 3 : 2;
+  const int size = c.measureText(kBig, 3, value) <= W / cols - 8 ? 3 : 2;
   c.text(kBig, size, cx, word ? 128 : 132, value, th.text, Align::Center);
   if (word) c.text(kSmall, 2, cx, 146, word, th.dim, Align::Center);
 }
@@ -195,7 +195,7 @@ void drawHeight(Canvas& c, const ScreenState& s, const Theme& th, uint32_t t, Ne
     static const char* const downs[] = {"-10", "-1"};
     spinKeys(c, th, s, 2, t, next, ups, downs);
     snprintf(a, sizeof(a), "%u", static_cast<unsigned>(v.heightCm));
-    const int nw = Canvas::measure(kBig, 3, a), uw = Canvas::measure(kSmall, 2, "CM");
+    const int nw = c.measureText(kBig, 3, a), uw = c.measureText(kSmall, 2, "CM");
     const int x = W / 2 - (nw + 8 + uw) / 2;
     c.text(kBig, 3, x, 132, a, th.text);
     c.text(kSmall, 2, x + nw + 8, 132, "CM", th.dim);
@@ -217,33 +217,43 @@ void drawDate(Canvas& c, const ScreenState& s, const Theme& th, uint32_t t, Next
   c.fill(th.sky);
   title(c, th, "TODAY'S DATE");
   spinKeys(c, th, s, 3, t, next);
-  char d[8], y[8];
-  snprintf(d, sizeof(d), "%u", static_cast<unsigned>(v.day));
-  snprintf(y, sizeof(y), "%u", static_cast<unsigned>(v.year));
-  spinValue(c, th, 0, 3, months[(v.month + 11) % 12], "MONTH");
-  spinValue(c, th, 1, 3, d, "DAY");
+  char d[8], m[8], y[8];
+  const bool dayFirst = c.language() == Language::Slovak;
+  snprintf(d, sizeof(d), dayFirst ? "%02u" : "%u", static_cast<unsigned>(v.day));
+  snprintf(m, sizeof(m), "%02u", static_cast<unsigned>(v.month));
+  snprintf(y, sizeof(y), "%04u", static_cast<unsigned>(v.year));
+  if (dayFirst) {
+    spinValue(c, th, 0, 3, d, "DAY");
+    spinValue(c, th, 1, 3, m, "MONTH");
+    c.text(kSmall, 2, W / 3, 128, "/", th.dim, Align::Center);
+    c.text(kSmall, 2, W * 2 / 3, 128, "/", th.dim, Align::Center);
+  } else {
+    spinValue(c, th, 0, 3, months[(v.month + 11) % 12], "MONTH");
+    spinValue(c, th, 1, 3, d, "DAY");
+  }
   spinValue(c, th, 2, 3, y, "YEAR");
   setupBar(c, th, s, t, next);
 }
 
-void drawTime(Canvas& c, const ScreenState& s, const Theme& th, uint32_t t, Next& next) {
+void drawTime(Canvas& c, const ScreenState& s, const ScreenStyle& st, const Theme& th, uint32_t t, Next& next) {
   const SetupView& v = s.setup;
   c.fill(th.sky);
   title(c, th, "TIME NOW");
-  spinKeys(c, th, s, 3, t, next);
+  const int cols = st.clock24 ? 2 : 3;
+  spinKeys(c, th, s, cols, t, next);
   char h[8], m[8];
-  const unsigned h12 = v.hour % 12 ? v.hour % 12 : 12;
-  snprintf(h, sizeof(h), "%u", h12);
+  const unsigned hour = st.clock24 ? v.hour : v.hour % 12 ? v.hour % 12 : 12;
+  snprintf(h, sizeof(h), st.clock24 ? "%02u" : "%u", hour);
   snprintf(m, sizeof(m), "%02u", static_cast<unsigned>(v.minute));
-  spinValue(c, th, 0, 3, h, "HOUR");
-  spinValue(c, th, 1, 3, m, "MIN");
-  spinValue(c, th, 2, 3, v.hour < 12 ? "AM" : "PM", nullptr);
+  spinValue(c, th, 0, cols, h, "HOUR");
+  spinValue(c, th, 1, cols, m, "MIN");
+  if (!st.clock24) spinValue(c, th, 2, cols, v.hour < 12 ? "AM" : "PM", nullptr);
   setupBar(c, th, s, t, next);
 }
 
 }  // namespace
 
-void drawSetup(Canvas& c, const ScreenState& s, const ScreenStyle&, uint32_t t, Next& next) {
+void drawSetup(Canvas& c, const ScreenState& s, const ScreenStyle& st, uint32_t t, Next& next) {
   const Theme& th = themeFor(Pet::Cat);
   switch (s.setup.page) {
     case SetupPage::Meet: drawMeet(c, s, th, t, next); break;
@@ -252,7 +262,7 @@ void drawSetup(Canvas& c, const ScreenState& s, const ScreenStyle&, uint32_t t, 
     case SetupPage::Bow: drawBow(c, s, th, t, next); break;
     case SetupPage::Height: drawHeight(c, s, th, t, next); break;
     case SetupPage::Date: drawDate(c, s, th, t, next); break;
-    case SetupPage::Time: drawTime(c, s, th, t, next); break;
+    case SetupPage::Time: drawTime(c, s, st, th, t, next); break;
   }
   holdFeedback(c, th, s, t, next);
 }

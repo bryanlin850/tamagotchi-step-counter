@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "game.h"
+#include "civil_time.h"
 #include "screen_kit.h"
 
 namespace luna {
@@ -70,13 +71,6 @@ const Icon kBellIcon = makeIcon(kBellRows), kFlagIcon = makeIcon(kFlagRows), kSo
 constexpr uint16_t kSand = rgb565(0xe8d098), kSandDark = rgb565(0xc8a868), kClump = rgb565(0x8a6038),
                    kBoxBlue = rgb565(0x5878c8), kBoxEdge = rgb565(0x283868), kStink = rgb565(0x88b848);
 
-// "8:00 AM" from minutes since midnight: the time and AM or PM apart, for the two fonts.
-void clock12(uint16_t minutes, char (&hm)[8], const char*& ampm) {
-  unsigned h24 = minutes / 60 % 24, h = h24 % 12 ? h24 % 12 : 12;
-  snprintf(hm, sizeof(hm), "%u:%02u", h, static_cast<unsigned>(minutes % 60));
-  ampm = h24 < 12 ? "AM" : "PM";
-}
-
 // BACK in the bar's left third, the page's name across the rest; on hatching's DAILY GOAL and
 // REMINDERS, BACK and NEXT.
 void backBar(Canvas& c, const Theme& th, const ScreenState& s, const char* title, uint32_t t, Next& next) {
@@ -88,7 +82,7 @@ void backBar(Canvas& c, const Theme& th, const ScreenState& s, const char* title
   const BarKey keys[] = {{Key::Back, kBackIcon, "BACK", th.text}};
   bar(c, th, s, keys, 1, t, next, W / 3);
   c.rect(W / 3, BAR_Y + 14, 1, 50, th.faint);
-  c.text(kBig, 2, W * 2 / 3, 248, title, th.text, Align::Center);
+  c.text(c.measureText(kBig, 2, title) <= W * 2 / 3 - 8 ? kBig : kSmall, 2, W * 2 / 3, 248, title, th.text, Align::Center);
 }
 
 bool flashing(const ScreenState& s, Key k, uint32_t t, Next& next) {
@@ -122,10 +116,10 @@ void tile(Canvas& c, const Theme& th, const ScreenState& s, Key k, const Tile& t
   const int iconX = pill ? x + w / 2 - 24 : x + w / 2;
   c.icon(*tl.icon, iconX - tl.icon->w * scale / 2, top, ink, scale);
   int base = top + iconH + gap + 10;
-  c.text(kSmall, 2, x + w / 2, base, tl.label, words, Align::Center);
+  c.text(kSmall, c.measureText(kSmall, 2, tl.label) <= w - 12 ? 2 : 1, x + w / 2, base, tl.label, words, Align::Center);
   if (tl.label2) c.text(kSmall, 2, x + w / 2, base + 14, tl.label2, words, Align::Center);
   if (pill) {
-    const int sw = Canvas::measure(kSmall, 2, pill) + 10, py = shortTile ? y + 7 : y + 9;
+    const int sw = c.measureText(kSmall, 2, pill) + 10, py = shortTile ? y + 7 : y + 9;
     c.roundRect(x + w - 10 - sw, py, sw, 16, 4, th.pink);
     c.text(kSmall, 2, x + w - 10 - sw / 2, py + 13, pill, th.onHi, Align::Center);
   }
@@ -144,11 +138,11 @@ void grid(Canvas& c, const Theme& th, const ScreenState& s, const ScreenStyle& s
 
 // ---------------------------------------------------------------- MENU
 
-Tile menuTile(const ScreenState& s, const ScreenStyle&, const Theme& th, Key k) {
+Tile menuTile(const ScreenState& s, const ScreenStyle& st, const Theme& th, Key k) {
   switch (k) {
     case Key::Stats: return {&kStatsIcon, "STATS", nullptr, th.accent, false};
-    case Key::Reminders: return {&kBellIcon, "REMINDERS", nullptr, th.hi, false};
-    case Key::Goal: return {&kFlagIcon, "DAILY GOAL", nullptr, th.green, false};
+    case Key::Reminders: return {&kBellIcon, st.language == Language::Slovak ? "PRIPOM." : "REMINDERS", nullptr, th.hi, false};
+    case Key::Goal: return {&kFlagIcon, st.language == Language::Slovak ? "DEN. CIEĽ" : "DAILY GOAL", nullptr, th.green, false};
     case Key::Units: return {&kRulerIcon, "UNITS", nullptr, th.hi, false};
     case Key::Sound:
       return {s.menu.sound ? &kSoundIcon : &kMuteIcon, s.menu.sound ? "SOUND ON" : "SOUND OFF", nullptr,
@@ -161,15 +155,14 @@ Tile menuTile(const ScreenState& s, const ScreenStyle&, const Theme& th, Key k) 
 }
 
 // UNITS shows both units with the egg's own one lit, as INFO's key did.
-void unitsChips(Canvas& c, const Theme& th, const ScreenStyle& st, int cx, int y) {
-  static const char* const units[] = {"MI", "KM"};
-  const int bw = 30, bh = 18, gap = 4;
+void choiceChips(Canvas& c, const Theme& th, const char* const choices[2], bool first, int cx, int y, int bw = 30) {
+  const int bh = 18, gap = 4;
   for (int i = 0; i < 2; i++) {
     int x = cx - bw - gap / 2 + i * (bw + gap);
-    bool lit = (i == 0) == st.miles;
+    bool lit = (i == 0) == first;
     c.roundRect(x, y, bw, bh, 3, lit ? th.hi : th.faint);
     if (!lit) c.roundRect(x + 2, y + 2, bw - 4, bh - 4, 2, th.face);
-    c.text(kSmall, 2, x + bw / 2, y + 14, units[i], lit ? th.onHi : th.dim, Align::Center);
+    c.text(kSmall, 2, x + bw / 2, y + 14, choices[i], lit ? th.onHi : th.dim, Align::Center);
   }
 }
 
@@ -182,9 +175,10 @@ void drawMenuGrid(Canvas& c, const ScreenState& s, const ScreenStyle& st, const 
     const int rows = tileRows(b), x0 = i % 2 * W / 2, y0 = i / 2 * BAR_Y / rows, y1 = (i / 2 + 1) * BAR_Y / rows;
     const int iconTop = y0 + (y1 - y0 - kRulerIcon.h * 2 - 8 - 14) / 2;
     c.rect(x0 + 8, iconTop - 2, W / 2 - 16, kRulerIcon.h * 2 + 4, flashing(s, Key::Units, t, next) ? th.faint : th.face);
-    unitsChips(c, th, st, x0 + W / 4, iconTop - 4);
+    static const char* const units[] = {"MI", "KM"};
+    choiceChips(c, th, units, st.miles, x0 + W / 4, iconTop - 4);
   }
-  backBar(c, th, s, "MENU", t, next);
+  localizationBar(c, th, s, true, t, next);
 }
 
 // ---------------------------------------------------------------- REMINDERS and a group's page
@@ -197,7 +191,7 @@ void drawReminders(Canvas& c, const ScreenState& s, const ScreenStyle& st, const
                             st.pet == Pet::Cat ? Remind::Litter : Remind::Food};
   const Key keys[2] = {st.pet == Pet::Cat ? Key::RemindFood : Key::RemindWalk,
                        st.pet == Pet::Cat ? Key::RemindLitter : Key::RemindFood};
-  c.icon(kBellIcon, W / 2 - Canvas::measure(kSmall, 2, "REMINDERS") / 2 - 30, 10, th.hi, 2);
+  c.icon(kBellIcon, W / 2 - c.measureText(kSmall, 2, "REMINDERS") / 2 - 30, 10, th.hi, 2);
   c.text(kSmall, 2, W / 2 + 12, 26, "REMINDERS", th.text, Align::Center);
   for (int i = 0; i < 2; i++) {
     const int h = (BAR_Y - kRemindersTop) / 2, y0 = kRemindersTop + i * h;
@@ -210,7 +204,7 @@ void drawReminders(Canvas& c, const ScreenState& s, const ScreenStyle& st, const
     char state[16];
     if (!s.menu.on[gi]) snprintf(state, sizeof(state), "OFF");
     else if (s.menu.count[gi] == 1) snprintf(state, sizeof(state), "1 TIME");
-    else snprintf(state, sizeof(state), "%u TIMES", static_cast<unsigned>(s.menu.count[gi]));
+    else snprintf(state, sizeof(state), c.tr("%u TIMES"), static_cast<unsigned>(s.menu.count[gi]));
     c.text(kBig, 2, 66, y0 + 60, state, s.menu.on[gi] ? th.accent : th.dim);
     c.icon(kRightIcon, W - 24, y0 + h / 2 - 9, th.dim, 2);
   }
@@ -237,7 +231,7 @@ void onOffChips(Canvas& c, const Theme& th, bool on, int right, int y) {
   }
 }
 
-void drawReminder(Canvas& c, const ScreenState& s, const Theme& th, uint32_t t, Next& next) {
+void drawReminder(Canvas& c, const ScreenState& s, const ScreenStyle& st, const Theme& th, uint32_t t, Next& next) {
   const MenuView& v = s.menu;
   const ReminderTimes& times = v.times;
   // Its name and switch along the top: a tap anywhere there switches it.
@@ -256,12 +250,10 @@ void drawReminder(Canvas& c, const ScreenState& s, const Theme& th, uint32_t t, 
           t, next);
   const int mid = (kTimeTop + kArrowTop) / 2;
   if (any) {
-    char hm[8];
-    const char* ampm;
-    clock12(times.at[v.index < times.count ? v.index : 0], hm, ampm);
+    const ClockText clock = formatClockTime(times.at[v.index < times.count ? v.index : 0], st.clock24);
     uint16_t color = times.on ? th.text : th.dim;
-    c.text(kBig, 3, W / 2, mid + 4, hm, color, Align::Center);
-    c.text(kSmall, 2, W / 2, mid + 26, ampm, times.on ? th.hi : th.dim, Align::Center);
+    c.text(kBig, 3, W / 2, mid + (st.clock24 ? 10 : 4), clock.hm, color, Align::Center);
+    if (*clock.period) c.text(kSmall, 2, W / 2, mid + 26, clock.period, times.on ? th.hi : th.dim, Align::Center);
   } else {
     c.text(kSmall, 2, W / 2, mid - 2, "NO TIMES", th.dim, Align::Center);
     c.text(kSmall, 2, W / 2, mid + 16, "TAP ADD", th.dim, Align::Center);
@@ -278,7 +270,7 @@ void drawReminder(Canvas& c, const ScreenState& s, const Theme& th, uint32_t t, 
   }
   if (any) {
     char which[24];
-    snprintf(which, sizeof(which), "%d OF %u", (v.index < times.count ? v.index : 0) + 1, static_cast<unsigned>(times.count));
+    snprintf(which, sizeof(which), c.tr("%d OF %u"), (v.index < times.count ? v.index : 0) + 1, static_cast<unsigned>(times.count));
     c.text(kSmall, 2, W / 2, arrowsMid + 5, which, th.dim, Align::Center);
   }
 
@@ -291,7 +283,7 @@ void drawReminder(Canvas& c, const ScreenState& s, const Theme& th, uint32_t t, 
 
 void drawGoal(Canvas& c, const ScreenState& s, const Theme& th, uint32_t t, Next& next) {
   const uint32_t goal = s.menu.stepGoal;
-  c.icon(kFlagIcon, W / 2 - Canvas::measure(kSmall, 2, "DAILY GOAL") / 2 - 30, 18, th.green, 2);
+  c.icon(kFlagIcon, W / 2 - c.measureText(kSmall, 2, "DAILY GOAL") / 2 - 30, 18, th.green, 2);
   c.text(kSmall, 2, W / 2 + 12, 34, "DAILY GOAL", th.text, Align::Center);
   char number[12];
   grouped(goal, number, sizeof(number));
@@ -556,7 +548,7 @@ void drawRing(Canvas& c, const ScreenState& s, const ScreenStyle& st, uint32_t t
   speech(c, th, x, y, w, h, W / 2 - 6, -1);
   const Icon& icon = groupIcon(g);
   const char* words = ringWords(g);
-  const int tw = Canvas::measure(kBig, 2, words);
+  const int tw = c.measureText(kBig, 2, words);
   const int scale = icon.w * 3 + 10 + tw <= w - 20 ? 3 : 2, iw = icon.w * scale, gap = scale * 3;  // LITTER BOX! is wide
   const int left = W / 2 - (iw + gap + tw) / 2;
   c.icon(icon, left, y + h / 2 - icon.h * scale / 2, th.pink, scale);
@@ -596,13 +588,39 @@ void careBubble(Canvas& c, const Theme& th, uint8_t careDue, uint32_t t, Next& n
   c.text(kBig, 2, x + w - 10, y + h / 2 + 8, "!", th.shadow, Align::Center);
 }
 
+// Page two uses the same yellow menu tiles and choice chips as UNITS on page one.
+void drawLocalization(Canvas& c, const ScreenState& s, const ScreenStyle& st, const Theme& th, uint32_t t, Next& next) {
+  static const char* const languages[] = {"EN", "SK"};
+  static const char* const clocks[] = {"12H", "24H"};
+  const int rows = tileRows(Bar::Localization);
+  for (int i = 0; i < rows * 2; ++i) {
+    const Key k = tileAt(Bar::Localization, i);
+    if (k == Key::None) continue;
+    const bool language = k == Key::Language;
+    const char* label = language ? "LANGUAGE" : "TIME FMT";
+    const int w = W / 2, x = i % 2 * w, y = i / 2 * BAR_Y / rows;
+    const int h = (i / 2 + 1) * BAR_Y / rows - y;
+    c.roundRect(x + 4, y + 4, w - 8, h - 8, 8, flashing(s, k, t, next) ? th.faint : th.face);
+    choiceChips(c, th, language ? languages : clocks,
+                language ? st.language == Language::English : !st.clock24,
+                x + w / 2, y + 6, language ? 30 : 36);
+    c.text(kSmall, c.measureText(kSmall, 2, label) <= w - 12 ? 2 : 1,
+           x + w / 2, y + h - 10, label, th.text, Align::Center);
+  }
+  // From MENU this is its second page, so the key says PREV; from an unhatched egg's INFO, BACK.
+  const BarKey keys[] = {{Key::Back, kBackIcon, s.menu.fromInfo ? "BACK" : "PREV", th.text}};
+  bar(c, th, s, keys, 1, t, next, W / 3);
+  c.rect(W / 3, BAR_Y + 14, 1, 50, th.faint);
+}
+
 void drawMenu(Canvas& c, const ScreenState& s, const ScreenStyle& st, uint32_t t, Next& next) {
   const Theme& th = themeFor(st.pet);
   c.fill(th.sky);
   switch (s.menu.page) {
     case MenuPage::Menu: drawMenuGrid(c, s, st, th, t, next); break;
+    case MenuPage::Localization: drawLocalization(c, s, st, th, t, next); break;
     case MenuPage::Reminders: drawReminders(c, s, st, th, t, next); break;
-    case MenuPage::Reminder: drawReminder(c, s, th, t, next); break;
+    case MenuPage::Reminder: drawReminder(c, s, st, th, t, next); break;
     case MenuPage::Goal: drawGoal(c, s, th, t, next); break;
   }
   holdFeedback(c, th, s, t, next);

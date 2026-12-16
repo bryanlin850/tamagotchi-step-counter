@@ -19,6 +19,8 @@ constexpr const char* kMetricKey = "metric";    // HEIGHT shows cm
 constexpr const char* kMilesKey = "miles";
 constexpr const char* kStepGoalKey = "goal";
 constexpr const char* kSoundKey = "sound";
+constexpr const char* kLanguageKey = "language";
+constexpr const char* kClock24Key = "clock24";
 constexpr const char* kStepTodayKey = "today";
 constexpr const char* kStepLogKey = "days";
 constexpr const char* kCareKey = "care";  // reminder groups, the goal's change, check-offs (care.h)
@@ -53,6 +55,8 @@ bool NvsStorage::loadConfig(luna::DeviceConfig& c) {
   c.heightMetric = prefs_.getBool(kMetricKey, c.heightMetric);
   c.miles = prefs_.getBool(kMilesKey, c.miles);
   c.sound = prefs_.getBool(kSoundKey, c.sound);
+  c.language = prefs_.getUChar(kLanguageKey, 0) == 1 ? luna::Language::Slovak : luna::Language::English;
+  c.clock24 = prefs_.getBool(kClock24Key, c.clock24);
   uint32_t goal = prefs_.getULong(kStepGoalKey, c.stepGoal);
   if (goal >= luna::DeviceConfig::kMinStepGoal && goal <= luna::DeviceConfig::kMaxStepGoal) c.stepGoal = goal;
   return true;
@@ -65,6 +69,8 @@ bool NvsStorage::saveConfig(const luna::DeviceConfig& c) {
   ok = prefs_.putBool(kMetricKey, c.heightMetric) > 0 && ok;
   ok = prefs_.putBool(kMilesKey, c.miles) > 0 && ok;
   ok = prefs_.putBool(kSoundKey, c.sound) > 0 && ok;
+  ok = prefs_.putUChar(kLanguageKey, static_cast<uint8_t>(c.language)) > 0 && ok;
+  ok = prefs_.putBool(kClock24Key, c.clock24) > 0 && ok;
   ok = prefs_.putULong(kStepGoalKey, c.stepGoal) > 0 && ok;
   return ok;
 }

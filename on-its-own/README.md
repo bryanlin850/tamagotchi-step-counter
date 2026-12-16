@@ -12,6 +12,13 @@ The version that pairs with the CatWalk app on an iPhone, syncs over Wi-Fi and u
 Wi-Fi is in [`../with-the-app`](../with-the-app). An egg moved from one to the other starts over as
 a new egg with a new cat.
 
+MENU's NEXT key opens a second page of yellow settings tiles (also accessible from INFO before
+hatching). Tap LANGUAGE to switch between English (default) and Slovak (Slovenčina), and TIME FMT
+to switch independently between 12-hour AM/PM (default) and 24-hour time. PREV returns to page one.
+Both preferences are saved in flash and do not reset the cat. The clock format applies to the home
+clock, reminder times, feeding time and the time-setting screen.
+Slovak also uses DD/MM/YYYY in the date editor; English keeps the original month/day/year order.
+
 ## The hardware
 
 - **Waveshare ESP32-S3-Touch-LCD-1.69**, board revision **V2.1** (printed on the board). It has the

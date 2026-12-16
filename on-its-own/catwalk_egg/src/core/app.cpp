@@ -20,6 +20,7 @@ const char* modeName(Mode m) {
     case Mode::SwitchingOff: return "switching off";
     case Mode::Off: return "off";
     case Mode::Menu: return "menu";
+    case Mode::Localization: return "localization";
     case Mode::Care: return "care";
     case Mode::Reminders: return "reminders";
     case Mode::Reminder: return "reminder";
@@ -166,12 +167,15 @@ void App::update(uint32_t nowMs, const Inputs& in) {
         }
       } else if (b == Event::Short || p == Event::Short || key == Key::Back) {
         setMode(Mode::Idle, nowMs);
+      } else if (key == Key::Localization && unhatched()) {
+        setMode(Mode::Localization, nowMs);
       } else if (key == Key::Reset && !unhatched()) {
         infoResetAsk_ = true;
         render(nowMs);
       }
       break;
     case Mode::Menu:
+    case Mode::Localization:
     case Mode::Care:
     case Mode::Reminders:
     case Mode::Reminder:
@@ -234,6 +238,7 @@ bool App::homeLike(Mode m) const {
     case Mode::Stats:
     case Mode::Info:
     case Mode::Menu:
+    case Mode::Localization:
     case Mode::Care:
     case Mode::Feed:
     case Mode::Litter:
@@ -252,8 +257,9 @@ Bar App::barFor(Mode m) const {
     case Mode::Idle: return unhatched() ? Bar::HomeEgg : repainting_ ? Bar::Hatching : Bar::Home;
     case Mode::Hatching: return Bar::Hatching;
     case Mode::Stats: return Bar::Stats;
-    case Mode::Info: return infoResetAsk_ ? Bar::ResetAsk : Bar::Info;
+    case Mode::Info: return infoResetAsk_ ? Bar::ResetAsk : unhatched() ? Bar::InfoEgg : Bar::Info;
     case Mode::Menu: return Bar::Menu;
+    case Mode::Localization: return Bar::Localization;
     case Mode::Care: return Bar::Care;
     case Mode::Reminders: return menuHatching_ ? Bar::RemindersSetup : Bar::Reminders;
     case Mode::Reminder: return Bar::Reminder;
@@ -274,7 +280,7 @@ Bar App::barFor(Mode m) const {
         case SetupPage::Bow: return Bar::Bow;
         case SetupPage::Height: return metric_ ? Bar::HeightCm : Bar::HeightFtIn;
         case SetupPage::Date: return Bar::Date;
-        case SetupPage::Time: return Bar::Time;
+        case SetupPage::Time: return config_.clock24 ? Bar::Time24 : Bar::Time;
       }
       return Bar::None;
     default: return Bar::None;
@@ -465,6 +471,7 @@ void App::render(uint32_t nowMs) {
       break;
     }
     case Mode::Menu:
+    case Mode::Localization:
     case Mode::Reminders:
     case Mode::Reminder:
     case Mode::Goal: d_.ui.showMenu(menuView()); break;
@@ -559,7 +566,26 @@ void App::applyStyle() {
   st.miles = config_.miles;
   st.pet = config_.pet;
   st.buttonActions = true;
+  st.language = config_.language;
+  st.clock24 = config_.clock24;
   d_.ui.setStyle(st);
+}
+
+// Language and clock format on the second settings page, saved at once.
+void App::setLanguage(Language language, uint32_t nowMs) {
+  if (config_.language == language) return;
+  config_.language = language;
+  d_.storage.saveConfig(config_);
+  applyStyle();
+  render(nowMs);
+}
+
+void App::setClock24(bool clock24, uint32_t nowMs) {
+  if (config_.clock24 == clock24) return;
+  config_.clock24 = clock24;
+  d_.storage.saveConfig(config_);
+  applyStyle();
+  render(nowMs);
 }
 
 // UNITS on MENU, saved at once.
@@ -745,7 +771,8 @@ void App::updateMenus(uint32_t nowMs, Event b, Event p, Key key) {
     setMode(Mode::Idle, nowMs);
   } else if (key == Key::Back) {
     // Up a level; FEED once he has eaten, and CLEAN LITTER once it's clean, are done and go home.
-    Mode up = mode_ == Mode::Reminders || mode_ == Mode::Goal ? Mode::Menu
+    Mode up = mode_ == Mode::Localization ? (unhatched() ? Mode::Info : Mode::Menu)
+              : mode_ == Mode::Reminders || mode_ == Mode::Goal ? Mode::Menu
               : mode_ == Mode::Reminder                       ? Mode::Reminders
               : mode_ == Mode::Litter && clumps_              ? Mode::Care
               : mode_ == Mode::Feed && !fed()                 ? Mode::Care
@@ -759,9 +786,13 @@ void App::updateMenus(uint32_t nowMs, Event b, Event p, Key key) {
     else if (key == Key::Goal) setMode(Mode::Goal, nowMs);
     else if (key == Key::Units) toggleUnits(nowMs);
     else if (key == Key::Sound) toggleSound(nowMs);
+    else if (key == Key::Localization) setMode(Mode::Localization, nowMs);
     else if (key == Key::Treasures) openTreasures(nowMs);
     else if (key == Key::Height) openSetup(SetupPage::Height, SetupFrom::Menu, nowMs);
     else if (key == Key::Clock) openSetup(SetupPage::Date, SetupFrom::Menu, nowMs);
+  } else if (mode_ == Mode::Localization) {
+    if (key == Key::Language) setLanguage(config_.language == Language::English ? Language::Slovak : Language::English, nowMs);
+    else if (key == Key::ClockFormat) setClock24(!config_.clock24, nowMs);
   } else if (mode_ == Mode::Care) {
     if (key == Key::Feed) startFeed(nowMs);
     else if (key == Key::Litter) startLitter(nowMs);
@@ -783,12 +814,14 @@ void App::updateMenus(uint32_t nowMs, Event b, Event p, Key key) {
 MenuView App::menuView() const {
   MenuView v;
   switch (mode_) {
+    case Mode::Localization: v.page = MenuPage::Localization; break;
     case Mode::Reminders: v.page = MenuPage::Reminders; break;
     case Mode::Reminder: v.page = MenuPage::Reminder; break;
     case Mode::Goal: v.page = MenuPage::Goal; break;
     default: break;
   }
   v.hatching = menuHatching_;
+  v.fromInfo = unhatched();
   v.sound = config_.sound;
   v.stepGoal = config_.stepGoal;
   for (int g = 0; g < kRemindGroups; g++) {
@@ -1317,16 +1350,21 @@ int daysIn(int year, int month) {
 }
 }  // namespace
 
-// DATE's month, day and year, and TIME's hour, minute and AM or PM.
+// DATE's fields follow the chosen language; TIME follows the independent clock format.
 void App::spinClock(Key key) {
   const bool up = key == Key::Up0 || key == Key::Up1 || key == Key::Up2;
   const int col = up ? static_cast<int>(key) - static_cast<int>(Key::Up0) : static_cast<int>(key) - static_cast<int>(Key::Down0);
   const int d = up ? 1 : -1;
   if (setupPage_ == SetupPage::Date) {
-    if (col == 0) month_ = static_cast<uint8_t>((month_ - 1 + 12 + d) % 12 + 1);
-    else if (col == 1) day_ = static_cast<uint8_t>((day_ - 1 + daysIn(year_, month_) + d) % daysIn(year_, month_) + 1);
+    const int dayCol = config_.language == Language::Slovak ? 0 : 1;
+    const int monthCol = 1 - dayCol;
+    if (col == monthCol) month_ = static_cast<uint8_t>((month_ - 1 + 12 + d) % 12 + 1);
+    else if (col == dayCol) day_ = static_cast<uint8_t>((day_ - 1 + daysIn(year_, month_) + d) % daysIn(year_, month_) + 1);
     else year_ = static_cast<uint16_t>(std::max(2026, std::min(2099, year_ + d)));
     day_ = static_cast<uint8_t>(std::min<int>(day_, daysIn(year_, month_)));
+  } else if (config_.clock24) {
+    if (col == 0) hour_ = static_cast<uint8_t>((hour_ + 24 + d) % 24);
+    else if (col == 1) minute_ = static_cast<uint8_t>((minute_ + 60 + d) % 60);
   } else {
     const bool pm = hour_ >= 12;
     if (col == 0) hour_ = static_cast<uint8_t>((hour_ % 12 + 12 + d) % 12 + (pm ? 12 : 0));

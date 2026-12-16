@@ -27,6 +27,12 @@ CivilTime civilFromEpoch(uint32_t epoch);
 // Local day number (days since 1970-01-01 in local time), for "today" totals.
 int32_t localDay(uint32_t epoch, int32_t utcOffsetS);
 
+struct ClockText {
+  char hm[8];
+  const char* period;  // AM/PM, or empty for 24-hour time
+};
+ClockText formatClockTime(uint16_t minutes, bool clock24);
+
 constexpr size_t kIsoTimeLen = 21;  // "2026-10-21T17:00:00Z" plus the terminator
 void formatIsoUtc(uint32_t epoch, char out[kIsoTimeLen]);
 

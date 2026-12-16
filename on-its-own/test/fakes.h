@@ -269,9 +269,9 @@ class Ui : public luna::Ui {
     last = "switching-off";
     log.push_back(last);
   }
-  // Named by the page: "menu", "reminders", "reminder", "goal".
+  // Named by the page: "menu", "reminders", "reminder", "goal", "localization".
   void showMenu(const luna::MenuView& v) override {
-    static const char* const pages[] = {"menu", "reminders", "reminder", "goal"};
+    static const char* const pages[] = {"menu", "reminders", "reminder", "goal", "localization"};
     last = pages[static_cast<int>(v.page)];
     log.push_back(last);
     menu = v;

@@ -6,11 +6,14 @@ namespace {
 
 const Key kMenu[] = {Key::Stats, Key::Treasures, Key::Reminders, Key::Goal,
                      Key::Clock, Key::Height,    Key::Units,     Key::Sound};
+const Key kLocalization[] = {Key::Language, Key::ClockFormat, Key::None, Key::None,
+                             Key::None, Key::None, Key::None, Key::None};
 const Key kCare[] = {Key::Feed, Key::Litter, Key::Fetch, Key::Play};
 
 const Key* tiles(Bar bar, int& n) {
   switch (bar) {
     case Bar::Menu: n = 8; return kMenu;
+    case Bar::Localization: n = 8; return kLocalization;
     case Bar::Care: n = 4; return kCare;
     default: n = 0; return nullptr;
   }
@@ -87,6 +90,7 @@ Key keyAt(Bar bar, int x, int y) {
       case Bar::HeightCm: return y < kUnitsBottom ? Key::HeightUnits : spinKey(2, x, y);
       case Bar::Date:
       case Bar::Time: return spinKey(3, x, y);
+      case Bar::Time24: return spinKey(2, x, y);
       default: return Key::None;
     }
   }
@@ -95,6 +99,9 @@ Key keyAt(Bar bar, int x, int y) {
       static const Key keys[] = {Key::Menu, Key::Care, Key::Info};
       return keys[x * 3 / kScreenW];
     }
+    case Bar::Menu: return x < kScreenW / 3 ? Key::Back : x >= kScreenW * 2 / 3 ? Key::Localization : Key::None;
+    case Bar::InfoEgg: return x < kScreenW / 3 ? Key::Back : Key::Localization;
+    case Bar::Localization: return x < kScreenW / 3 ? Key::Back : Key::None;
     case Bar::Stats: return x < kScreenW / 2 ? Key::Back : Key::Page;
     case Bar::Info: return x < kScreenW / 2 ? Key::Back : Key::Reset;
     case Bar::ResetAsk:
@@ -106,7 +113,8 @@ Key keyAt(Bar bar, int x, int y) {
     case Bar::HeightFtIn:
     case Bar::HeightCm:
     case Bar::Date:
-    case Bar::Time: return x < kScreenW / 2 ? Key::Back : Key::Next;
+    case Bar::Time:
+    case Bar::Time24: return x < kScreenW / 2 ? Key::Back : Key::Next;
     case Bar::HomeEgg: return x < kScreenW / 3 ? Key::Info : Key::None;  // SHAKE beside it is no key
     case Bar::Reminder: {
       static const Key keys[] = {Key::Back, Key::AddTime, Key::RemoveTime};
