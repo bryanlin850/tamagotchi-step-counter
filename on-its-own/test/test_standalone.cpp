@@ -131,6 +131,14 @@ struct Egg {
     tick(20, in);
     tick(100);
   }
+  // A full debounced short press, including release.
+  void press(bool power) {
+    Inputs in{!power, power, {}};
+    tick(10, in);
+    tick(Button::kDebounceMs, in);
+    tick(10);
+    tick(Button::kDebounceMs);
+  }
   // The painter's task, run until it has nothing left to draw, then the app's loop to show it.
   void paint() {
     while (studio.work()) {
@@ -646,6 +654,74 @@ TEST(the_clock_lost_asks_for_the_date_and_time_at_switch_on) {
   CHECK(e.clock.valid());
 }
 
+TEST(pwr_short_sleeps_only_the_home_screen_and_keeps_counting) {
+  fake::Storage s;
+  Egg e(s);
+  hatch(e);
+  e.paint();
+  CHECK(e.mode() == Mode::Idle);
+  CHECK(e.app.screenOn() && e.board.backlight);
+  CHECK(e.ui.style.buttonActions);
+  e.ui.shot("sleep-home");
+
+  e.press(true);
+  CHECK(!e.app.screenOn() && !e.board.backlight && !e.board.poweredOff);
+  CHECK(e.mode() == Mode::Idle);
+  CHECK(e.app.counting() && e.steps.running);
+  e.steps.count = 120;
+  e.tick(App::kDayPollMs);
+  CHECK_EQ(e.app.stepLog().today().steps, 120u);
+  e.tap(40, kBarY);  // dark touch does not open MENU
+  CHECK(!e.app.screenOn() && e.mode() == Mode::Idle);
+
+  e.press(true);  // the waking short press does not also sleep
+  CHECK(e.app.screenOn() && e.board.backlight && e.mode() == Mode::Idle);
+  e.press(false);
+  CHECK(e.mode() == Mode::Menu);
+  e.press(true);
+  CHECK(e.app.screenOn() && e.mode() == Mode::Idle);
+
+  e.press(false);
+  e.tap(60, 25);  // STATS
+  CHECK(e.mode() == Mode::Stats);
+  e.press(true);
+  CHECK(e.app.screenOn() && e.mode() == Mode::Idle);
+
+  e.press(false);
+  e.tap(60, 125);  // date/time setup
+  CHECK(e.mode() == Mode::Setup);
+  e.press(true);
+  CHECK(e.app.screenOn() && e.mode() == Mode::Idle);
+
+  e.press(true);
+  CHECK(!e.app.screenOn());
+  e.press(false);  // BOOT wakes only
+  CHECK(e.app.screenOn() && e.mode() == Mode::Idle);
+  e.press(false);
+  CHECK(e.mode() == Mode::Menu);
+  e.tick(App::kScreenTimeoutMs + 100);
+  CHECK(!e.app.screenOn() && e.mode() == Mode::Idle);
+  e.press(true);
+  CHECK(e.app.screenOn() && e.mode() == Mode::Idle);
+}
+
+TEST(an_unhatched_egg_can_sleep_and_wake_with_pwr) {
+  fake::Storage s;
+  Egg e(s);
+  e.tick();
+  CHECK(e.steps.shaking);
+  e.press(true);
+  CHECK(!e.app.screenOn() && !e.board.poweredOff);
+  CHECK(!e.steps.shaking);
+  e.press(true);
+  CHECK(e.app.screenOn() && e.mode() == Mode::Idle);
+  CHECK(e.steps.shaking);
+  e.shake();
+  CHECK(e.mode() == Mode::Setup);
+  e.press(true);  // choosing a cat: keep the setup screen lit
+  CHECK(e.app.screenOn() && e.mode() == Mode::Setup);
+}
+
 TEST(pwr_held_five_seconds_switches_off_and_a_second_says_to_keep_holding) {
   fake::Storage s;
   Egg e(s);
@@ -653,7 +729,12 @@ TEST(pwr_held_five_seconds_switches_off_and_a_second_says_to_keep_holding) {
   for (int i = 0; i < 60; i++) e.tick(25, Inputs{false, true, {}});
   CHECK(e.ui.offHolds.size() > 0);
   e.ui.shot("25-keep-holding", 0);
-  for (int i = 0; i < 200 && e.mode() != Mode::SwitchingOff && e.mode() != Mode::Off; i++)
+  e.tick(10);
+  e.tick(Button::kDebounceMs);  // releasing the hold prompt cancels it, not a short press
+  CHECK(e.app.screenOn() && e.mode() == Mode::Idle && !e.board.poweredOff);
+  e.press(true);
+  CHECK(!e.app.screenOn());
+  for (int i = 0; i < 220 && e.mode() != Mode::SwitchingOff && e.mode() != Mode::Off; i++)
     e.tick(25, Inputs{false, true, {}});
   CHECK(e.mode() == Mode::SwitchingOff || e.mode() == Mode::Off);
 }
